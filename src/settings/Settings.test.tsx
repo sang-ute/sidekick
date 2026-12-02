@@ -88,7 +88,7 @@ describe("Settings", () => {
     expect(rows).toMatchObject({
       Version: "1.0.1",
       Tauri: "2.12.5",
-      WebView2: "157.0.0.0",
+      WebView2: "157.0.3400.80",
       Platform: "Windows 10.0.26200 x86_64",
       "Claude Code": "v2.9.0 (Claude Code)",
       "GitHub CLI": "Signed in as @octocat",

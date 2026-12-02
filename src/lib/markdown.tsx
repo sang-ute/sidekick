@@ -3,7 +3,10 @@
 // and [links](https://…).
 import { Fragment, type ReactNode } from "react";
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+)\))|(\*[^*\s][^*]*\*)|(\b_[^_\s][^_]*_\b)/g;
+// Every span is length-capped, so an unclosed `*`, `_`, `` ` `` or `[` costs a bounded scan
+// instead of a scan to the end of the line (which made long replies quadratic).
+const INLINE =
+  /(`[^`]{1,500}`)|(\*\*[^*]{1,500}\*\*)|(\[[^\]]{1,500}\]\((https?:\/\/[^\s)]{1,2000})\))|(\*[^*\s][^*]{0,500}\*)|(\b_[^_\s][^_]{0,500}_\b)/g;
 
 function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -42,13 +45,13 @@ export function Markdown({ text }: { text: string }) {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (!line.trim()) { para = null; list = null; continue; }
-    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    const heading = /^#{1,6}\s+(\S.*)$/.exec(line);
     if (heading) {
       para = null; list = null;
       blocks.push({ kind: "h", text: heading[1] });
       continue;
     }
-    const item = line.match(/^\s*([-*•]|\d+[.)])\s+(.*)$/);
+    const item = /^\s*([-*•]|\d+[.)])\s+(\S.*)$/.exec(line);
     if (item) {
       para = null;
       const kind = /\d/.test(item[1]) ? "ol" : "ul";

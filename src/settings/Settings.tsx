@@ -34,12 +34,11 @@ function Seg<T extends string>({ items, current, onPick, label }: { items: { id:
   const known = items.some((it) => it.id === current);
   return (
     // Roving focus: the checked radio is focusable and the arrow keys move between them (ARIA radio group).
-    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus
-    <div className="seg" role="radiogroup" aria-labelledby={label} onKeyDown={onKey}>
+    <div className="seg" role="radiogroup" aria-labelledby={label}>
       {items.map((it, i) => {
         const on = it.id === current;
         return (
-          <button key={it.id} type="button" role="radio" aria-checked={on} tabIndex={on || (!known && i === 0) ? 0 : -1} title={it.hint} onClick={() => { if (!on) onPick(it.id); }}>
+          <button key={it.id} type="button" role="radio" aria-checked={on} tabIndex={on || (!known && i === 0) ? 0 : -1} title={it.hint} onKeyDown={onKey} onClick={() => { if (!on) onPick(it.id); }}>
             {it.label}
           </button>
         );

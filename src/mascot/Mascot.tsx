@@ -346,10 +346,10 @@ export function Mascot() {
             const content = (
               <>
                 <span className="n-ico">{KIND_ICON[n.kind] || KIND_ICON.info}</span>
-                <div className="n-text">
-                  <div className="n-title">{n.title || ""}</div>
-                  {n.body && <div className="n-body">{n.body}</div>}
-                </div>
+                <span className="n-text">
+                  <span className="n-title">{n.title || ""}</span>
+                  {n.body && <span className="n-body">{n.body}</span>}
+                </span>
                 <span className="n-time">{n.at ? ago(n.at) : ""}</span>
               </>
             );
@@ -358,10 +358,7 @@ export function Mascot() {
                 {hasLink ? (
                   <a className="n-row" href={n.link} target="_blank" rel="noopener noreferrer">{content}</a>
                 ) : (
-                  // The mascot window never takes keyboard focus (it would steal it from your apps), so
-                  // these rows are pointer-only; the chat window has the keyboard-friendly version.
-                  // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-                  <div className="n-row" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>{content}</div>
+                  <button className="n-row" type="button" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>{content}</button>
                 )}
                 <button className="n-x" type="button" title="Dismiss" onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(n.id); }}>×</button>
               </li>

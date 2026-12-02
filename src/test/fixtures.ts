@@ -86,7 +86,7 @@ export const options: Options = {
 export const PRIVATE_EMAIL = "someone@example.com";
 
 export const info = (over: Partial<Info> = {}): Info => ({
-  app: { name: "Sidekick", version: "1.0.1", tauri: "2.12.5", webview: "157.0.0.0", platform: "Windows 10.0.26200", arch: "x86_64" },
+  app: { name: "Sidekick", version: "1.0.1", tauri: "2.12.5", webview: "157.0.3400.80", platform: "Windows 10.0.26200", arch: "x86_64" },
   dataDir: "C:\\Users\\me\\AppData\\Roaming\\sidekick",
   claude: {
     found: true,

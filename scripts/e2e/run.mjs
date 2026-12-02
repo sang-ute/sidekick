@@ -82,9 +82,11 @@ const readLines = (file) =>
           }
         })
     : [];
+// Windows tools by full path, never looked up through PATH.
+const system32 = join(process.env.SystemRoot || "C:\\Windows", "System32");
 const killTree = (pid) => {
   try {
-    execFileSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore" });
+    execFileSync(join(system32, "taskkill.exe"), ["/T", "/F", "/PID", String(pid)], { stdio: "ignore" });
   } catch {
     // already gone
   }
@@ -93,7 +95,7 @@ const killTree = (pid) => {
 // ---------- watcher: every new process and window during the run ----------
 const windowLog = join(artifacts, "windows.jsonl");
 const watcher = spawn(
-  "powershell.exe",
+  join(system32, "WindowsPowerShell", "v1.0", "powershell.exe"),
   ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "lib", "watch-windows.ps1"), "-Log", windowLog],
   { stdio: "ignore", windowsHide: true },
 );

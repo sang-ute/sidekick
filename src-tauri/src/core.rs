@@ -289,13 +289,15 @@ impl Core {
     }
 
     // ---------- scheduler ----------
+    // Its own thread, not an async task: every tick reads and writes the reminder files, and
+    // blocking file I/O doesn't belong on the async runtime's worker threads.
     fn spawn_scheduler(self: &Arc<Self>) {
         let me = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(5)).await; // give Claude Code a moment before a catch-up sync
+        let _ = std::thread::Builder::new().name("sidekick-scheduler".into()).spawn(move || {
+            std::thread::sleep(Duration::from_secs(5)); // give Claude Code a moment before a catch-up sync
             loop {
                 me.tick();
-                tokio::time::sleep(Duration::from_secs(15)).await;
+                std::thread::sleep(Duration::from_secs(15));
             }
         });
     }
@@ -320,9 +322,11 @@ impl Core {
     }
 
     // ---------- files the MCP process changes (Claude edits them) ----------
+    // Polls file stamps once a second on its own thread (blocking file I/O stays off the
+    // async runtime).
     fn spawn_file_watcher(self: &Arc<Self>) {
         let me = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
+        let _ = std::thread::Builder::new().name("sidekick-file-watcher".into()).spawn(move || {
             let stamp = |name: &str| -> Option<(SystemTime, u64)> {
                 let m = std::fs::metadata(me.dir.join(name)).ok()?;
                 Some((m.modified().ok()?, m.len()))
@@ -330,7 +334,7 @@ impl Core {
             let names = ["tasks.json", "reminders.json", "config.json"];
             let mut last: Vec<_> = names.iter().map(|n| stamp(n)).collect();
             loop {
-                tokio::time::sleep(Duration::from_millis(1000)).await;
+                std::thread::sleep(Duration::from_millis(1000));
                 for (i, n) in names.iter().enumerate() {
                     let now = stamp(n);
                     if now == last[i] {

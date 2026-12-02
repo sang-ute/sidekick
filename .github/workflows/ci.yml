@@ -48,7 +48,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Type check
         run: npm run typecheck
       - name: Lint the UI and scripts (oxlint, type-aware)
@@ -59,10 +59,18 @@ jobs:
           rustup default "$RUST_VERSION"
       - name: Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      # Pinned release binary, checked against its published sha256 before it runs.
       - name: Lint the workflows (actionlint)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 # linux_amd64 tarball
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
-          ./actionlint -color
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
       - name: Audit the npm packages the app ships
         run: npm audit --omit=dev --audit-level=high
       - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
@@ -85,7 +93,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: UI unit and component tests
         run: npm run test:ui -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
@@ -108,7 +116,7 @@ jobs:
           shared-key: clippy
       # Dev-mode features: no embedded UI needed, so no Node or Vite build here.
       - name: Clippy (app, tests and the test-only fake Claude Code)
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --features test-support -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features test-support -- -D warnings
 
   rust-tests:
     name: Rust unit and integration tests (Windows)
@@ -131,11 +139,11 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: windows-test-build
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build the UI (embedded in the app)
         run: npm run vite:build
       - name: Rust unit and integration tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --features "$TEST_FEATURES"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features "$TEST_FEATURES"
 
   e2e:
     name: End-to-end tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
@@ -162,11 +170,11 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: windows-test-build
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build the UI (embedded in the app)
         run: npm run vite:build
       - name: Build the app under test
-        run: cargo build --manifest-path src-tauri/Cargo.toml --features "$TEST_FEATURES"
+        run: cargo build --manifest-path src-tauri/Cargo.toml --locked --features "$TEST_FEATURES"
       - name: Make sure the WebView2 runtime is installed
         shell: pwsh
         run: |
@@ -174,8 +182,14 @@ jobs:
           if (Test-Path $key) {
             "WebView2 $((Get-ItemProperty $key).pv)"
           } else {
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\webview2.exe"
-            Start-Process "$env:RUNNER_TEMP\webview2.exe" -ArgumentList '/silent', '/install' -Wait
+            $exe = "$env:RUNNER_TEMP\webview2.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $exe
+            # Run it only if Microsoft signed it.
+            $sig = Get-AuthenticodeSignature $exe
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+              throw "WebView2 installer failed its signature check: $($sig.Status)"
+            }
+            Start-Process $exe -ArgumentList '/silent', '/install' -Wait
           }
       - name: End-to-end tests
         run: npm run e2e -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}
