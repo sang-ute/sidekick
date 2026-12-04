@@ -19,11 +19,14 @@ export const api = {
   sync: () => call<void>("sync"),
   // tasks & reminders
   tasks: () => call<Task[]>("tasks_list"),
-  addTask: (title: string) => call<{ task: Task; duplicate: boolean }>("task_add", { title }),
+  /** `due` is an ISO time (with offset), or undefined for no due date. */
+  addTask: (title: string, due?: string) => call<{ task: Task; duplicate: boolean }>("task_add", { title, due }),
   updateTask: (id: string, patch: { done?: boolean; title?: string }) => call<Task>("task_update", { id, ...patch }),
   deleteTask: (id: string) => call<boolean>("task_delete", { id }),
   reminders: () => call<Reminder[]>("reminders_list"),
   deleteReminder: (id: string) => call<boolean>("reminder_delete", { id }),
+  /** Snooze a reminder that just fired, by its notification id. */
+  snoozeReminder: (id: string, minutes: number) => call<Reminder>("reminder_snooze", { id, minutes }),
   // notifications
   clearNotifications: () => call<void>("notifications_clear"),
   deleteNotification: (id: string) => call<boolean>("notification_delete", { id }),

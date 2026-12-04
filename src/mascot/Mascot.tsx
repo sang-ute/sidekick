@@ -296,6 +296,10 @@ export function Mascot() {
     setNotifications((l) => l.filter((n) => n.id !== id));
     if (!DEMO) api.deleteNotification(id).catch(() => {}); // the core's `notifications` event confirms
   };
+  const snooze = (id: string, minutes: number) => {
+    setNotifications((l) => l.filter((n) => n.id !== id));
+    if (!DEMO) api.snoozeReminder(id, minutes).catch(() => {}); // the core re-sends notifications + reminders
+  };
 
   return (
     <>
@@ -361,6 +365,13 @@ export function Mascot() {
                   <button className="n-row" type="button" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>{content}</button>
                 )}
                 <button className="n-x" type="button" title="Dismiss" onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(n.id); }}>×</button>
+                {n.kind === "reminder" && (
+                  <div className="n-snooze">
+                    <span>Snooze</span>
+                    <button type="button" onClick={() => snooze(n.id, 10)}>10 min</button>
+                    <button type="button" onClick={() => snooze(n.id, 60)}>1 hour</button>
+                  </div>
+                )}
               </li>
             );
           })}

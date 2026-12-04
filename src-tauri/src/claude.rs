@@ -210,6 +210,15 @@ impl ClaudeSession {
         })
     }
 
+    /// The Claude Code session to resume (saved so a restart continues the conversation).
+    pub fn session_id(&self) -> Option<String> {
+        self.inner.lock().unwrap().session_id.clone()
+    }
+    /// Continue an earlier session on the next start (from saved history).
+    pub fn resume_session(&self, id: Option<String>) {
+        self.inner.lock().unwrap().session_id = id;
+    }
+
     pub fn ready(&self) -> bool {
         self.claude_path.is_some()
     }

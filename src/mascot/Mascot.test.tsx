@@ -106,3 +106,20 @@ describe("Mascot", () => {
     expect(within(card()).getByText(/can't find Claude Code/)).toBeTruthy();
   });
 });
+
+describe("Mascot: snooze", () => {
+  it("snoozes a reminder from the bubble", async () => {
+    const { core, user } = await open({
+      notifications: [
+        notification({ id: "r1", kind: "reminder", title: "Drink water" }),
+        notification({ id: "s1", kind: "sync", title: "Sync done" }),
+      ],
+    });
+    const items = () => Array.from(card().querySelectorAll(".n-item .n-title"), (t) => t.textContent);
+    await waitFor(() => expect(items()).toEqual(["Drink water", "Sync done"]));
+    expect(card().querySelectorAll(".n-snooze")).toHaveLength(1); // only reminders can be snoozed
+    await user.click(within(card()).getByRole("button", { name: "10 min", hidden: true }));
+    expect(core.called("reminder_snooze")[0].args).toEqual({ id: "r1", minutes: 10 });
+    expect(items()).toEqual(["Sync done"]);
+  });
+});

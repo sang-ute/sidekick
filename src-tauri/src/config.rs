@@ -1,7 +1,7 @@
 //! Sidekick settings: defaults, choices shown in the settings window, and validation.
 //! Stored in `<data dir>/config.json`, same format as Sidekick 0.x so settings carry over.
 
-use crate::files::{read_json, write_json};
+use crate::files::{read_json, with_lock, write_json};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -161,6 +161,16 @@ pub fn load(dir: &Path) -> Config {
 
 pub fn save(dir: &Path, cfg: &Config) {
     let _ = write_json(&file(dir), cfg);
+}
+
+/// Loads, changes and saves the settings under the lock every Sidekick process shares, so the
+/// settings window and Claude's tools never overwrite each other's change.
+pub fn update<E>(dir: &Path, f: impl FnOnce(Config) -> Result<Config, E>) -> Result<Config, E> {
+    with_lock(&file(dir), || {
+        let next = f(load(dir))?;
+        save(dir, &next);
+        Ok(next)
+    })
 }
 
 // ---------- validation ----------

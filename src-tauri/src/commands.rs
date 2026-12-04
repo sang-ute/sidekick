@@ -39,8 +39,8 @@ pub fn tasks_list(core: C) -> Vec<Task> {
     core.tasks()
 }
 #[tauri::command]
-pub fn task_add(core: C, title: String) -> Result<Value, String> {
-    core.add_task(&title)
+pub fn task_add(core: C, title: String, due: Option<String>) -> Result<Value, String> {
+    core.add_task(&title, due)
 }
 #[tauri::command]
 pub fn task_update(core: C, id: String, done: Option<bool>, title: Option<String>) -> Result<Task, String> {
@@ -57,6 +57,11 @@ pub fn reminders_list(core: C) -> Vec<Reminder> {
 #[tauri::command]
 pub fn reminder_delete(core: C, id: String) -> bool {
     core.remove_reminder(&id)
+}
+/// Snooze a reminder that just fired, from its notification.
+#[tauri::command]
+pub fn reminder_snooze(core: C, id: String, minutes: u32) -> Result<Reminder, String> {
+    core.snooze_reminder(&id, minutes)
 }
 
 // ---------- notifications ----------

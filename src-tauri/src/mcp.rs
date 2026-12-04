@@ -153,18 +153,22 @@ async fn call(dir: &Path, disabled: &HashSet<String>, name: &str, a: &Value) -> 
             let Some(channel) = s(a, "channel").map(str::trim).filter(|c| !c.is_empty()) else {
                 return fail("channel is required");
             };
-            let mut cfg = config::load(dir);
-            if a.get("unfollow").and_then(Value::as_bool).unwrap_or(false) {
-                cfg.youtube_channels.retain(|c| !c.eq_ignore_ascii_case(channel));
-            } else {
+            let unfollow = a.get("unfollow").and_then(Value::as_bool).unwrap_or(false);
+            // Check the channel exists first (network), then change the settings under the lock.
+            if !unfollow {
                 if let Err(e) = integrations::resolve_channel(dir, channel).await {
                     return fail(&e);
                 }
-                if !cfg.youtube_channels.iter().any(|c| c.eq_ignore_ascii_case(channel)) {
+            }
+            let cfg = config::update(dir, |mut cfg| {
+                if unfollow {
+                    cfg.youtube_channels.retain(|c| !c.eq_ignore_ascii_case(channel));
+                } else if !cfg.youtube_channels.iter().any(|c| c.eq_ignore_ascii_case(channel)) {
                     cfg.youtube_channels.push(channel.to_string());
                 }
-            }
-            config::save(dir, &cfg);
+                Ok::<_, ()>(cfg)
+            })
+            .unwrap_or_else(|()| config::load(dir));
             ok(json!({ "following": cfg.youtube_channels }))
         }
         _ => fail(&format!("Unknown tool {name}")),
@@ -213,15 +217,18 @@ pub fn run() {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(line) {
-            Ok(msg) => rt.block_on(handle(&dir, &disabled, &msg)),
-            Err(_) => {
+    // Raw lines, decoded one by one: a line that isn't valid UTF-8 gets a parse error like any
+    // other malformed message. Only the end of input (or a read error) stops the server.
+    for raw in stdin.lock().split(b'\n') {
+        let Ok(raw) = raw else { break };
+        let parsed = match String::from_utf8(raw) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => serde_json::from_str::<Value>(text.trim()).ok(),
+            Err(_) => None,
+        };
+        let reply = match parsed {
+            Some(msg) => rt.block_on(handle(&dir, &disabled, &msg)),
+            None => {
                 Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } }))
             }
         };

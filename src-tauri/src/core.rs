@@ -5,6 +5,7 @@
 use crate::claude::{ClaudeEvent, ClaudeSession, Connector};
 use crate::config::{self, Config};
 use crate::files::{hex_id, is_test_run, now_iso, read_json, write_json};
+use crate::history;
 use crate::proc;
 use crate::store::{self, NewTask, Reminder, Task};
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,7 @@ struct State {
     syncing: Option<usize>, // new tasks seen during the running sync
     known_task_ids: HashSet<String>,
     mcp_cache: Option<(Instant, Vec<Connector>)>,
+    quarantined: HashSet<String>, // copies of unreadable data files already announced
 }
 
 pub struct Core {
@@ -58,10 +60,15 @@ fn chars(s: &str, n: usize) -> String {
 impl Core {
     pub fn new(app: AppHandle, dir: PathBuf) -> Arc<Core> {
         let _ = std::fs::create_dir_all(&dir);
-        let config = config::load(&dir);
-        config::save(&dir, &config); // writes defaults so they're visible in the file
+        // Copies of unreadable files from earlier runs were announced back then.
+        let quarantined: HashSet<String> = crate::files::quarantined(&dir).into_iter().collect();
+        // Writes defaults so they're visible in the file (an unreadable file is kept aside).
+        let config = config::update(&dir, Ok::<_, ()>).unwrap_or_default();
         let (tx, rx) = mpsc::unbounded_channel();
         let claude = ClaudeSession::new(&dir, config.clone(), tx);
+        // Pick the conversation up where it was: the chat log, and Claude Code's own session.
+        let saved = history::load(&dir);
+        claude.resume_session(saved.session_id);
         let status = Status {
             state: if claude.ready() { "idle".into() } else { "missing".into() },
             model: None,
@@ -77,12 +84,13 @@ impl Core {
             state: Mutex::new(State {
                 config,
                 status,
-                history: vec![],
+                history: saved.items,
                 notifications,
                 reply: String::new(),
                 syncing: None,
                 known_task_ids,
                 mcp_cache: None,
+                quarantined,
             }),
         });
         core.spawn_claude_listener(rx);
@@ -135,6 +143,23 @@ impl Core {
     fn save_notifications(&self, list: &[Notification]) {
         let _ = write_json(&self.dir.join("notifications.json"), list);
     }
+    /// Tells the user, once, about each data file Sidekick couldn't read and kept aside.
+    fn announce_unreadable_files(&self) {
+        let fresh: Vec<String> = {
+            let mut s = self.state.lock().unwrap();
+            crate::files::quarantined(&self.dir).into_iter().filter(|f| s.quarantined.insert(f.clone())).collect()
+        };
+        for copy in fresh {
+            let original = copy.split(crate::files::UNREADABLE).next().unwrap_or("a data file");
+            self.notify(
+                "error",
+                &format!("Couldn't read {original}.json"),
+                &format!("Nothing was lost: the old file is kept as {copy} in the data folder."),
+                "",
+            );
+        }
+    }
+
     pub fn notify(&self, kind: &str, title: &str, body: &str, link: &str) {
         let n = Notification {
             id: hex_id(),
@@ -205,6 +230,7 @@ impl Core {
             ClaudeEvent::Note(n) => self.record("note", json!(n)),
             ClaudeEvent::Done => {
                 self.record("done", Value::Null);
+                self.save_history();
                 let (syncing, reply) = {
                     let mut s = self.state.lock().unwrap();
                     (s.syncing.take(), s.reply.trim().to_string())
@@ -220,6 +246,7 @@ impl Core {
             }
             ClaudeEvent::Error(e) => {
                 self.record("failure", json!(e));
+                self.save_history();
                 let syncing = self.state.lock().unwrap().syncing.take();
                 if syncing.is_some() {
                     self.notify("error", "Sync didn't finish", &e, "");
@@ -244,7 +271,14 @@ impl Core {
     pub fn reset(&self) {
         self.claude.reset();
         self.state.lock().unwrap().history.clear();
+        self.save_history();
         self.emit("reset", Value::Null);
+    }
+
+    /// Saves the chat log and Claude Code's session id at the end of each turn.
+    fn save_history(&self) {
+        let items = self.state.lock().unwrap().history.clone();
+        history::save(&self.dir, &items, self.claude.session_id());
     }
 
     fn sync_prompt(&self) -> String {
@@ -335,6 +369,7 @@ impl Core {
             let mut last: Vec<_> = names.iter().map(|n| stamp(n)).collect();
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
+                me.announce_unreadable_files();
                 for (i, n) in names.iter().enumerate() {
                     let now = stamp(n);
                     if now == last[i] {
@@ -345,9 +380,13 @@ impl Core {
                         "tasks.json" => me.push_tasks(),
                         "reminders.json" => me.emit("reminders", json!(store::load_reminders(&me.dir))),
                         _ => {
-                            let fresh = config::load(&me.dir);
-                            if fresh != me.config() {
-                                me.apply_config(fresh);
+                            // A hand edit that doesn't parse keeps the current settings
+                            // (loading it would reset everything to defaults).
+                            if read_json::<Value>(&me.dir.join("config.json")).is_some() {
+                                let fresh = config::load(&me.dir);
+                                if fresh != me.config() {
+                                    me.apply_config(fresh);
+                                }
                             }
                         }
                     }
@@ -382,17 +421,40 @@ impl Core {
     pub fn tasks(&self) -> Vec<Task> {
         store::load_tasks(&self.dir)
     }
-    pub fn add_task(&self, title: &str) -> Result<Value, String> {
+    /// A task from the board. `due` is an ISO time with offset, or None.
+    pub fn add_task(&self, title: &str, due: Option<String>) -> Result<Value, String> {
         let title = title.trim();
         if title.is_empty() {
             return Err("empty task".into());
         }
+        let due = due.filter(|d| !d.trim().is_empty());
+        if due.as_deref().is_some_and(|d| crate::files::parse_ms(d).is_none()) {
+            return Err("That due date isn't a valid date and time".into());
+        }
         let (task, duplicate) = store::add_task(
             &self.dir,
-            NewTask { title: title.into(), source: Some("me".into()), ..Default::default() },
+            NewTask { title: title.into(), source: Some("me".into()), due, ..Default::default() },
         );
         self.push_tasks();
         Ok(json!({ "task": task, "duplicate": duplicate }))
+    }
+
+    /// Puts a reminder that just fired back for later: a one-off reminder `minutes` from now,
+    /// and its notification goes away.
+    pub fn snooze_reminder(&self, notification_id: &str, minutes: u32) -> Result<Reminder, String> {
+        if !(1..=24 * 60).contains(&minutes) {
+            return Err("Snooze for between 1 minute and 24 hours".into());
+        }
+        let text = {
+            let s = self.state.lock().unwrap();
+            s.notifications.iter().find(|n| n.id == notification_id && n.kind == "reminder").map(|n| n.title.clone())
+        }
+        .ok_or("That reminder isn't in the list any more")?;
+        let due = crate::files::iso_from_ms(chrono::Utc::now().timestamp_millis() + i64::from(minutes) * 60_000);
+        let reminder = store::add_reminder(&self.dir, &text, &due, None).ok_or("Couldn't set the reminder")?;
+        self.remove_notification(notification_id);
+        self.emit("reminders", json!(store::load_reminders(&self.dir)));
+        Ok(reminder)
     }
     pub fn update_task(&self, id: &str, done: Option<bool>, title: Option<String>) -> Result<Task, String> {
         let t = store::update_task(&self.dir, id, done, title.as_deref());
@@ -418,9 +480,8 @@ impl Core {
         json!({ "config": self.config(), "defaults": Config::default(), "options": config::options() })
     }
     pub fn patch_settings(self: &Arc<Self>, patch: &Value) -> Result<Config, String> {
-        let current = config::load(&self.dir); // fresh: Claude may have changed it (youtube_follow)
-        let next = config::validate_patch(patch, &current)?;
-        config::save(&self.dir, &next);
+        // Fresh from disk under the shared lock: Claude may have changed it (youtube_follow).
+        let next = config::update(&self.dir, |current| config::validate_patch(patch, &current))?;
         self.apply_config(next.clone());
         Ok(next)
     }

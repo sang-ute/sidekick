@@ -26,9 +26,10 @@ uses the same data folder (`%APPDATA%\Sidekick`) and file formats.
 
 ## Use it
 
-- **Click the mascot** to open or close the chat. **Drag** it anywhere. **Right-click** it for the menu.
+- **Click the mascot** to open or close the chat. **Drag** it anywhere. It remembers its spot on each monitor, so it's back where you left it after you dock or undock a laptop. **Right-click** it for the menu.
 - **Ctrl+Shift+Space** toggles the chat from anywhere; **Esc** closes it.
-- Try: *"remind me in 2 minutes to drink water"*, *"every weekday at 9 remind me to check job boards"*.
+- Try: *"remind me in 2 minutes to drink water"*, *"every weekday at 9 remind me to check job boards"*. When a reminder goes off, **snooze** it from the bubble for 10 minutes or an hour.
+- The chat **survives restarts**: after a reboot it's still there, and Claude continues the same conversation.
 
 <p><img src="docs/screenshots/chat-dark.png" width="320" alt="Chat window in dark mode with a formatted answer from Claude Code"></p>
 
@@ -63,7 +64,7 @@ Sidekick runs on Claude Code, so it uses Claude models only.
 
 The chat window opens on **📌 Tasks**, a sticky-note board of things you need to do.
 
-- Add your own, tick them off, or remove them. Finished tasks fold away and are cleared after a week.
+- Add your own, with an optional due date, tick them off, or remove them. The search box narrows the board by title and notes. Finished tasks fold away and are cleared after a week.
 - **🔄 Sync** asks Claude Code to check GitHub, Gmail and YouTube and pin anything that needs you,
   with a link to open it. A sync also runs every day at the time set in Settings (default 08:30),
   or right after login if the PC was off at that time.

@@ -1,7 +1,9 @@
 //! Task board and reminders, stored as JSON in the data folder. Shared by the app
 //! (UI, scheduler) and the MCP mode (Claude), which run as different processes.
 
-use crate::files::{iso_from_ms, new_id, now_iso, parse_ms, read_json, write_json};
+#[cfg(test)]
+use crate::files::write_json;
+use crate::files::{iso_from_ms, new_id, now_iso, parse_ms, read_json, update_json};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -75,64 +77,58 @@ pub struct NewTask {
 
 /// Adds a task, unless an open task with the same link is already there (syncs run daily).
 pub fn add_task(dir: &Path, input: NewTask) -> (Task, bool) {
-    let mut list = load_tasks(dir);
     let link = input.link.unwrap_or_default();
-    if !link.is_empty() {
-        if let Some(dup) = list.iter().find(|t| t.link == link && !t.done) {
-            return (dup.clone(), true);
+    update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
+        if !link.is_empty() {
+            if let Some(dup) = list.iter().find(|t| t.link == link && !t.done) {
+                return (dup.clone(), true);
+            }
         }
-    }
-    let source = input.source.unwrap_or_else(me);
-    let task = Task {
-        id: new_id(6),
-        title: trunc(&input.title, 200),
-        notes: trunc(&input.notes.unwrap_or_default(), 500),
-        source: if SOURCES.contains(&source.as_str()) { source } else { "other".into() },
-        link: if is_http(&link) { link } else { String::new() },
-        due: input.due.as_deref().and_then(parse_ms).map(iso_from_ms),
-        done: false,
-        created_at: now_iso(),
-        done_at: None,
-    };
-    list.push(task.clone());
-    let _ = write_json(&tasks_file(dir), &list);
-    (task, false)
+        let source = input.source.unwrap_or_else(me);
+        let task = Task {
+            id: new_id(6),
+            title: trunc(&input.title, 200),
+            notes: trunc(&input.notes.unwrap_or_default(), 500),
+            source: if SOURCES.contains(&source.as_str()) { source } else { "other".into() },
+            link: if is_http(&link) { link.clone() } else { String::new() },
+            due: input.due.as_deref().and_then(parse_ms).map(iso_from_ms),
+            done: false,
+            created_at: now_iso(),
+            done_at: None,
+        };
+        list.push(task.clone());
+        (task, false)
+    })
 }
 
 pub fn update_task(dir: &Path, id: &str, done: Option<bool>, title: Option<&str>) -> Option<Task> {
-    let mut list = load_tasks(dir);
-    let t = list.iter_mut().find(|t| t.id == id)?;
-    if let Some(d) = done {
-        t.done = d;
-        t.done_at = if d { Some(now_iso()) } else { None };
-    }
-    if let Some(title) = title.map(str::trim).filter(|s| !s.is_empty()) {
-        t.title = trunc(title, 200);
-    }
-    let out = t.clone();
-    let _ = write_json(&tasks_file(dir), &list);
-    Some(out)
+    update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
+        let t = list.iter_mut().find(|t| t.id == id)?;
+        if let Some(d) = done {
+            t.done = d;
+            t.done_at = if d { Some(now_iso()) } else { None };
+        }
+        if let Some(title) = title.map(str::trim).filter(|s| !s.is_empty()) {
+            t.title = trunc(title, 200);
+        }
+        Some(t.clone())
+    })
 }
 
 pub fn remove_task(dir: &Path, id: &str) -> bool {
-    let list = load_tasks(dir);
-    let next: Vec<Task> = list.iter().filter(|t| t.id != id).cloned().collect();
-    let _ = write_json(&tasks_file(dir), &next);
-    next.len() != list.len()
+    update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
+        let before = list.len();
+        list.retain(|t| t.id != id);
+        list.len() != before
+    })
 }
 
 /// Drop finished tasks older than a week so the board stays small.
 pub fn prune_tasks(dir: &Path) {
     let cutoff = chrono::Utc::now().timestamp_millis() - 7 * 86_400_000;
-    let list = load_tasks(dir);
-    let next: Vec<Task> = list
-        .iter()
-        .filter(|t| !t.done || t.done_at.as_deref().and_then(parse_ms).unwrap_or(0) > cutoff)
-        .cloned()
-        .collect();
-    if next.len() != list.len() {
-        let _ = write_json(&tasks_file(dir), &next);
-    }
+    update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
+        list.retain(|t| !t.done || t.done_at.as_deref().and_then(parse_ms).unwrap_or(0) > cutoff)
+    });
 }
 
 // ---------- reminders ----------
@@ -142,7 +138,6 @@ pub fn load_reminders(dir: &Path) -> Vec<Reminder> {
 
 pub fn add_reminder(dir: &Path, text: &str, due_at: &str, repeat: Option<&str>) -> Option<Reminder> {
     let due = parse_ms(due_at)?;
-    let mut list = load_reminders(dir);
     let r = Reminder {
         id: new_id(6),
         text: text.to_string(),
@@ -154,46 +149,45 @@ pub fn add_reminder(dir: &Path, text: &str, due_at: &str, repeat: Option<&str>) 
         },
         created_at: now_iso(),
     };
-    list.push(r.clone());
-    let _ = write_json(&reminders_file(dir), &list);
+    update_json(&reminders_file(dir), |list: &mut Vec<Reminder>| list.push(r.clone()));
     Some(r)
 }
 
 pub fn remove_reminder(dir: &Path, id: &str) -> bool {
-    let list = load_reminders(dir);
-    let next: Vec<Reminder> = list.iter().filter(|r| r.id != id).cloned().collect();
-    let _ = write_json(&reminders_file(dir), &next);
-    next.len() != list.len()
+    update_json(&reminders_file(dir), |list: &mut Vec<Reminder>| {
+        let before = list.len();
+        list.retain(|r| r.id != id);
+        list.len() != before
+    })
 }
 
 /// Reminders due now. Repeating ones move to their next time (skipping ones missed while
 /// the PC was off); one-off ones are removed.
 pub fn take_due_reminders(dir: &Path, now_ms: i64) -> Vec<Reminder> {
-    let list = load_reminders(dir);
-    let mut due = vec![];
-    let mut keep = vec![];
-    for r in list {
-        let at = parse_ms(&r.due_at).unwrap_or(i64::MAX);
-        if at > now_ms {
-            keep.push(r);
-            continue;
+    update_json(&reminders_file(dir), |list: &mut Vec<Reminder>| {
+        let mut due = vec![];
+        let mut keep = vec![];
+        for r in list.drain(..) {
+            let at = parse_ms(&r.due_at).unwrap_or(i64::MAX);
+            if at > now_ms {
+                keep.push(r);
+                continue;
+            }
+            due.push(r.clone());
+            let step = match r.repeat.as_str() {
+                "daily" => 86_400_000,
+                "weekly" => 7 * 86_400_000,
+                _ => continue,
+            };
+            let mut next = at;
+            while next <= now_ms {
+                next += step;
+            }
+            keep.push(Reminder { due_at: iso_from_ms(next), ..r });
         }
-        due.push(r.clone());
-        let step = match r.repeat.as_str() {
-            "daily" => 86_400_000,
-            "weekly" => 7 * 86_400_000,
-            _ => continue,
-        };
-        let mut next = at;
-        while next <= now_ms {
-            next += step;
-        }
-        keep.push(Reminder { due_at: iso_from_ms(next), ..r });
-    }
-    if !due.is_empty() {
-        let _ = write_json(&reminders_file(dir), &keep);
-    }
-    due
+        *list = keep;
+        due
+    })
 }
 
 #[cfg(test)]
