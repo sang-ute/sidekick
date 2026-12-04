@@ -72,13 +72,28 @@ export default (test) => {
 
   test("a broken hand edit of config.json keeps the app and your settings", async (ctx) => {
     const file = join(ctx.dataDir, "config.json");
+    // A non-default value, so "reset to defaults" can't pass by coincidence.
+    await ctx.invoke("settings_patch", { patch: { language: "Vietnamese" } });
     const good = ctx.readData("config.json");
     writeFileSync(file, '{ "theme": "dark", '); // a save interrupted halfway
     await ctx.sleep(2500); // the file watcher polls every second
-    const s = await ctx.invoke("settings_get");
-    ctx.assert.equal(s.config.effort, good.effort, "settings survived");
-    ctx.assert.ok((await ctx.invoke("hello")).config, "the core still answers");
+    const live = (await ctx.invoke("hello")).config;
+    ctx.assert.equal(live.language, "Vietnamese", "the running app kept your settings");
     writeFileSync(file, JSON.stringify(good, null, 2));
+  });
+
+  test("an unreadable task board is kept aside and you're told", async (ctx) => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    writeFileSync(join(ctx.dataDir, "tasks.json"), `[{"id":"x","title":"precious (${ctx.runId})",}]`);
+    await ctx.invoke("task_add", { title: `fresh start (${ctx.runId})` });
+    const copies = readdirSync(ctx.dataDir).filter((f) => f.startsWith("tasks.unreadable-"));
+    ctx.assert.equal(copies.length, 1, "one copy of the unreadable file");
+    ctx.assert.ok(readFileSync(join(ctx.dataDir, copies[0]), "utf8").includes("precious"), "the copy has the old contents");
+    ctx.assert.ok(ctx.readData("tasks.json").some((t) => t.title.startsWith("fresh start")), "the new task was saved");
+    const m = await ctx.win("mascot");
+    await ctx.waitFor(async () => (await m.texts("#notifier .n-title")).includes("Couldn't read tasks.json"), {
+      what: "the notifier to explain",
+    });
   });
 
   test(

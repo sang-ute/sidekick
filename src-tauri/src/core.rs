@@ -42,6 +42,7 @@ struct State {
     syncing: Option<usize>, // new tasks seen during the running sync
     known_task_ids: HashSet<String>,
     mcp_cache: Option<(Instant, Vec<Connector>)>,
+    quarantined: HashSet<String>, // copies of unreadable data files already announced
 }
 
 pub struct Core {
@@ -58,8 +59,10 @@ fn chars(s: &str, n: usize) -> String {
 impl Core {
     pub fn new(app: AppHandle, dir: PathBuf) -> Arc<Core> {
         let _ = std::fs::create_dir_all(&dir);
-        let config = config::load(&dir);
-        config::save(&dir, &config); // writes defaults so they're visible in the file
+        // Copies of unreadable files from earlier runs were announced back then.
+        let quarantined: HashSet<String> = crate::files::quarantined(&dir).into_iter().collect();
+        // Writes defaults so they're visible in the file (an unreadable file is kept aside).
+        let config = config::update(&dir, Ok::<_, ()>).unwrap_or_default();
         let (tx, rx) = mpsc::unbounded_channel();
         let claude = ClaudeSession::new(&dir, config.clone(), tx);
         let status = Status {
@@ -83,6 +86,7 @@ impl Core {
                 syncing: None,
                 known_task_ids,
                 mcp_cache: None,
+                quarantined,
             }),
         });
         core.spawn_claude_listener(rx);
@@ -135,6 +139,23 @@ impl Core {
     fn save_notifications(&self, list: &[Notification]) {
         let _ = write_json(&self.dir.join("notifications.json"), list);
     }
+    /// Tells the user, once, about each data file Sidekick couldn't read and kept aside.
+    fn announce_unreadable_files(&self) {
+        let fresh: Vec<String> = {
+            let mut s = self.state.lock().unwrap();
+            crate::files::quarantined(&self.dir).into_iter().filter(|f| s.quarantined.insert(f.clone())).collect()
+        };
+        for copy in fresh {
+            let original = copy.split(crate::files::UNREADABLE).next().unwrap_or("a data file");
+            self.notify(
+                "error",
+                &format!("Couldn't read {original}.json"),
+                &format!("Nothing was lost: the old file is kept as {copy} in the data folder."),
+                "",
+            );
+        }
+    }
+
     pub fn notify(&self, kind: &str, title: &str, body: &str, link: &str) {
         let n = Notification {
             id: hex_id(),
@@ -335,6 +356,7 @@ impl Core {
             let mut last: Vec<_> = names.iter().map(|n| stamp(n)).collect();
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
+                me.announce_unreadable_files();
                 for (i, n) in names.iter().enumerate() {
                     let now = stamp(n);
                     if now == last[i] {
@@ -345,9 +367,13 @@ impl Core {
                         "tasks.json" => me.push_tasks(),
                         "reminders.json" => me.emit("reminders", json!(store::load_reminders(&me.dir))),
                         _ => {
-                            let fresh = config::load(&me.dir);
-                            if fresh != me.config() {
-                                me.apply_config(fresh);
+                            // A hand edit that doesn't parse keeps the current settings
+                            // (loading it would reset everything to defaults).
+                            if read_json::<Value>(&me.dir.join("config.json")).is_some() {
+                                let fresh = config::load(&me.dir);
+                                if fresh != me.config() {
+                                    me.apply_config(fresh);
+                                }
                             }
                         }
                     }
@@ -418,9 +444,8 @@ impl Core {
         json!({ "config": self.config(), "defaults": Config::default(), "options": config::options() })
     }
     pub fn patch_settings(self: &Arc<Self>, patch: &Value) -> Result<Config, String> {
-        let current = config::load(&self.dir); // fresh: Claude may have changed it (youtube_follow)
-        let next = config::validate_patch(patch, &current)?;
-        config::save(&self.dir, &next);
+        // Fresh from disk under the shared lock: Claude may have changed it (youtube_follow).
+        let next = config::update(&self.dir, |current| config::validate_patch(patch, &current))?;
         self.apply_config(next.clone());
         Ok(next)
     }

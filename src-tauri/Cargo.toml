@@ -4,7 +4,7 @@ version = "1.0.1"
 description = "A cute desktop mascot that runs on your own Claude Code"
 authors = ["sang-ute"]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89" # std::fs::File::lock (shared data-file lock)
 
 [lib]
 name = "sidekick_lib"

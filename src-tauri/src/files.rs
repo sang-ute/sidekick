@@ -32,13 +32,87 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
 }
 
 /// Write via a temp file + rename, so a crash or the other process never sees half a file.
+/// An existing file that isn't valid JSON (a hand edit gone wrong, a cut-off save) is never
+/// overwritten: it's moved aside first (see `quarantine`) so the user can recover it.
 pub fn write_json<T: Serialize + ?Sized>(path: &Path, data: &T) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    if let Ok(existing) = std::fs::read_to_string(path) {
+        if !existing.trim().is_empty() && serde_json::from_str::<serde_json::Value>(&existing).is_err() {
+            quarantine(path)?;
+        }
+    }
     let tmp = path.with_extension(format!("{}.{}.tmp", std::process::id(), random_u64() % 100_000));
     std::fs::write(&tmp, serde_json::to_vec_pretty(data)?)?;
     std::fs::rename(&tmp, path)
+}
+
+/// Marker in the name of a file moved aside because it couldn't be read.
+pub const UNREADABLE: &str = ".unreadable-";
+
+/// Moves an unreadable file to `<stem>.unreadable-<UTC time>.json` next to it.
+fn quarantine(path: &Path) -> io::Result<PathBuf> {
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S%3f");
+    let target = path.with_file_name(format!("{stem}{UNREADABLE}{stamp}.json"));
+    std::fs::rename(path, &target)?;
+    Ok(target)
+}
+
+/// Files in `dir` that were moved aside as unreadable, by name.
+pub fn quarantined(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.contains(UNREADABLE))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Runs `f` while holding an exclusive lock on `<path>.lock`. Every Sidekick process (the
+/// app and Claude's tool server) takes the same lock, so read-modify-write cycles on one
+/// data file never interleave. If locking fails, `f` still runs (never worse than before).
+pub fn with_lock<R>(path: &Path, f: impl FnOnce() -> R) -> R {
+    let lock_path = path.with_file_name(format!(
+        "{}.lock",
+        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    ));
+    if let Some(dir) = lock_path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path);
+    let held = match &lock {
+        Ok(file) => file.lock().is_ok(),
+        Err(_) => false,
+    };
+    let result = f();
+    if held {
+        if let Ok(file) = &lock {
+            let _ = file.unlock();
+        }
+    }
+    result
+}
+
+/// Reads a JSON file, lets `f` change it, and writes it back, all under `with_lock`. Missing
+/// or unreadable files start from `T::default()`. Writes only when the value changed.
+pub fn update_json<T, R>(path: &Path, f: impl FnOnce(&mut T) -> R) -> R
+where
+    T: DeserializeOwned + Serialize + Default,
+{
+    with_lock(path, || {
+        let mut data: T = read_json(path).unwrap_or_default();
+        let before = serde_json::to_value(&data).ok();
+        let result = f(&mut data);
+        if serde_json::to_value(&data).ok() != before {
+            let _ = write_json(path, &data);
+        }
+        result
+    })
 }
 
 fn random_u64() -> u64 {
