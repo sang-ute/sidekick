@@ -100,7 +100,8 @@ fn the_tool_server_survives_a_malformed_line() {
     let mut mcp = Mcp::start("github,youtube");
     mcp.initialize();
     mcp.send_bytes(b"{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"ping\",\"params\":{\"x\":\"\xff\xfe\"}}");
-    let _ = mcp.read(); // a parse error reply is fine
+    let reply = mcp.read();
+    assert_eq!(reply["error"]["code"], -32700, "the malformed line gets a JSON-RPC parse error");
     assert_eq!(mcp.request("ping", json!({}))["result"], json!({}), "the server stopped after a malformed line");
 }
 
