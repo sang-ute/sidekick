@@ -77,19 +77,87 @@ fn work_area(app: &AppHandle, at: Option<(f64, f64)>) -> (f64, f64, f64, f64) {
     }
 }
 
+/// A connected monitor's work area in logical pixels.
+#[derive(Clone, Debug, PartialEq)]
+struct Screen {
+    name: String,
+    primary: bool,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+impl Screen {
+    /// Whether the pet's feet at `(cx, bottom)` stand on this screen.
+    fn holds(&self, (cx, bottom): (f64, f64)) -> bool {
+        cx > self.x && cx < self.x + self.w && bottom > self.y + 100.0 && bottom <= self.y + self.h + 20.0
+    }
+}
+
+fn screens(app: &AppHandle) -> Vec<Screen> {
+    let primary = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    app.available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| {
+            let s = m.scale_factor();
+            let wa = m.work_area();
+            let (x, y) = (wa.position.x as f64 / s, wa.position.y as f64 / s);
+            let name = m.name().cloned().unwrap_or_else(|| format!("screen at {x},{y}"));
+            Screen {
+                primary: Some(&name) == primary.as_ref(),
+                name,
+                x,
+                y,
+                w: wa.size.width as f64 / s,
+                h: wa.size.height as f64 / s,
+            }
+        })
+        .collect()
+}
+
+fn anchor_of(v: &Value) -> Option<(f64, f64)> {
+    Some((v.get("cx")?.as_f64()?, v.get("bottom")?.as_f64()?))
+}
+
+/// Where the pet goes, from `shell.json`. It remembers a spot per monitor (`petAnchors`) and the
+/// last monitor used: back on that monitor if it's connected, else the primary monitor's spot,
+/// else the single spot older versions saved (`petAnchor`). None = the default corner.
+fn choose_anchor(saved: &Value, screens: &[Screen]) -> Option<(f64, f64)> {
+    let spot_on = |screen: Option<&Screen>| {
+        let s = screen?;
+        anchor_of(saved.get("petAnchors")?.get(&s.name)?).filter(|a| s.holds(*a))
+    };
+    let last = saved.get("lastMonitor").and_then(Value::as_str);
+    spot_on(screens.iter().find(|s| Some(s.name.as_str()) == last))
+        .or_else(|| spot_on(screens.iter().find(|s| s.primary)))
+        .or_else(|| anchor_of(saved.get("petAnchor")?).filter(|a| screens.iter().any(|s| s.holds(*a))))
+}
+
 /// Where the pet's feet are: `(center x, bottom)` in logical pixels.
 fn pet_anchor(app: &AppHandle) -> (f64, f64) {
-    let saved: Option<Value> = read_json(&shell_file(app));
-    if let Some(a) = saved.as_ref().and_then(|v| v.get("petAnchor")).filter(|a| a.is_object()) {
-        if let (Some(cx), Some(bottom)) = (a["cx"].as_f64(), a["bottom"].as_f64()) {
-            let (x, y, w, h) = work_area(app, Some((cx, bottom - 50.0)));
-            if cx > x && cx < x + w && bottom > y + 100.0 && bottom <= y + h + 20.0 {
-                return (cx, bottom);
-            }
+    let saved: Value = read_json(&shell_file(app)).unwrap_or(json!({}));
+    choose_anchor(&saved, &screens(app)).unwrap_or_else(|| {
+        let (x, y, w, h) = work_area(app, None);
+        (x + w - 170.0, y + h)
+    })
+}
+
+/// Records where the pet now stands, for the monitor it stands on.
+fn remember_anchor(app: &AppHandle, anchor: (f64, f64)) {
+    let mut st: Value = read_json(&shell_file(app)).unwrap_or(json!({}));
+    let spot = json!({ "cx": anchor.0, "bottom": anchor.1 });
+    if let Some(screen) = screens(app).into_iter().find(|s| s.holds(anchor)) {
+        if !st["petAnchors"].is_object() {
+            st["petAnchors"] = json!({});
         }
+        st["petAnchors"][&screen.name] = spot.clone();
+        st["lastMonitor"] = json!(screen.name);
     }
-    let (x, y, w, h) = work_area(app, None);
-    (x + w - 170.0, y + h)
+    st["petAnchor"] = spot; // what older versions read
+    st["petPos"] = Value::Null;
+    let _ = write_json(&shell_file(app), &st);
 }
 
 fn place_pet(app: &AppHandle, pet: &WebviewWindow, anchor: (f64, f64)) {
@@ -296,10 +364,7 @@ pub fn drag_end(app: &AppHandle) {
         s.drag_origin = None;
     }
     if let Some((x, y, w, h)) = win(app, "mascot").and_then(|p| pet_bounds(&p)) {
-        let mut st: Value = read_json(&shell_file(app)).unwrap_or(json!({}));
-        st["petAnchor"] = json!({ "cx": x + w / 2.0, "bottom": y + h });
-        st["petPos"] = Value::Null;
-        let _ = write_json(&shell_file(app), &st);
+        remember_anchor(app, (x + w / 2.0, y + h));
     }
 }
 
@@ -414,8 +479,9 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
         "reset_position" => {
             let mut st: Value = read_json(&shell_file(app)).unwrap_or(json!({}));
-            st["petAnchor"] = Value::Null;
-            st["petPos"] = Value::Null;
+            for key in ["petAnchor", "petPos", "petAnchors", "lastMonitor"] {
+                st[key] = Value::Null;
+            }
             let _ = write_json(&shell_file(app), &st);
             if let Some(pet) = win(app, "mascot") {
                 place_pet(app, &pet, pet_anchor(app));
@@ -498,4 +564,52 @@ pub fn apply_config(app: &AppHandle, c: &Config) {
 
 pub fn system_notification(app: &AppHandle, title: &str, body: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screen(name: &str, primary: bool, x: f64) -> Screen {
+        Screen { name: name.into(), primary, x, y: 0.0, w: 1920.0, h: 1040.0 }
+    }
+    fn laptop_and_monitor() -> Vec<Screen> {
+        vec![screen("laptop", true, 0.0), screen("DELL U2723", false, 1920.0)]
+    }
+
+    #[test]
+    fn back_on_the_monitor_it_was_last_on() {
+        let saved = json!({
+            "petAnchors": { "laptop": { "cx": 300.0, "bottom": 1040.0 }, "DELL U2723": { "cx": 2500.0, "bottom": 900.0 } },
+            "lastMonitor": "DELL U2723"
+        });
+        assert_eq!(choose_anchor(&saved, &laptop_and_monitor()), Some((2500.0, 900.0)));
+    }
+
+    #[test]
+    fn monitor_unplugged_falls_back_to_the_laptop_spot() {
+        let saved = json!({
+            "petAnchors": { "laptop": { "cx": 300.0, "bottom": 1040.0 }, "DELL U2723": { "cx": 2500.0, "bottom": 900.0 } },
+            "lastMonitor": "DELL U2723",
+            "petAnchor": { "cx": 2500.0, "bottom": 900.0 }
+        });
+        let only_laptop = vec![screen("laptop", true, 0.0)];
+        assert_eq!(choose_anchor(&saved, &only_laptop), Some((300.0, 1040.0)));
+    }
+
+    #[test]
+    fn a_spot_saved_by_an_older_version_still_works() {
+        let saved = json!({ "petAnchor": { "cx": 1700.0, "bottom": 1040.0 } });
+        assert_eq!(choose_anchor(&saved, &laptop_and_monitor()), Some((1700.0, 1040.0)));
+    }
+
+    #[test]
+    fn nowhere_valid_means_the_default_corner() {
+        let off_screen = json!({ "petAnchor": { "cx": 9000.0, "bottom": 1040.0 }, "lastMonitor": "gone" });
+        assert_eq!(choose_anchor(&off_screen, &laptop_and_monitor()), None);
+        assert_eq!(choose_anchor(&json!({}), &laptop_and_monitor()), None);
+        // A per-monitor spot that no longer fits that monitor (resolution changed) is skipped.
+        let shrunk = json!({ "petAnchors": { "laptop": { "cx": 3000.0, "bottom": 1040.0 } }, "lastMonitor": "laptop" });
+        assert_eq!(choose_anchor(&shrunk, &laptop_and_monitor()), None);
+    }
 }

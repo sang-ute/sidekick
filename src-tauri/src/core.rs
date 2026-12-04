@@ -5,6 +5,7 @@
 use crate::claude::{ClaudeEvent, ClaudeSession, Connector};
 use crate::config::{self, Config};
 use crate::files::{hex_id, is_test_run, now_iso, read_json, write_json};
+use crate::history;
 use crate::proc;
 use crate::store::{self, NewTask, Reminder, Task};
 use serde::{Deserialize, Serialize};
@@ -65,6 +66,9 @@ impl Core {
         let config = config::update(&dir, Ok::<_, ()>).unwrap_or_default();
         let (tx, rx) = mpsc::unbounded_channel();
         let claude = ClaudeSession::new(&dir, config.clone(), tx);
+        // Pick the conversation up where it was: the chat log, and Claude Code's own session.
+        let saved = history::load(&dir);
+        claude.resume_session(saved.session_id);
         let status = Status {
             state: if claude.ready() { "idle".into() } else { "missing".into() },
             model: None,
@@ -80,7 +84,7 @@ impl Core {
             state: Mutex::new(State {
                 config,
                 status,
-                history: vec![],
+                history: saved.items,
                 notifications,
                 reply: String::new(),
                 syncing: None,
@@ -226,6 +230,7 @@ impl Core {
             ClaudeEvent::Note(n) => self.record("note", json!(n)),
             ClaudeEvent::Done => {
                 self.record("done", Value::Null);
+                self.save_history();
                 let (syncing, reply) = {
                     let mut s = self.state.lock().unwrap();
                     (s.syncing.take(), s.reply.trim().to_string())
@@ -241,6 +246,7 @@ impl Core {
             }
             ClaudeEvent::Error(e) => {
                 self.record("failure", json!(e));
+                self.save_history();
                 let syncing = self.state.lock().unwrap().syncing.take();
                 if syncing.is_some() {
                     self.notify("error", "Sync didn't finish", &e, "");
@@ -265,7 +271,14 @@ impl Core {
     pub fn reset(&self) {
         self.claude.reset();
         self.state.lock().unwrap().history.clear();
+        self.save_history();
         self.emit("reset", Value::Null);
+    }
+
+    /// Saves the chat log and Claude Code's session id at the end of each turn.
+    fn save_history(&self) {
+        let items = self.state.lock().unwrap().history.clone();
+        history::save(&self.dir, &items, self.claude.session_id());
     }
 
     fn sync_prompt(&self) -> String {
@@ -408,17 +421,40 @@ impl Core {
     pub fn tasks(&self) -> Vec<Task> {
         store::load_tasks(&self.dir)
     }
-    pub fn add_task(&self, title: &str) -> Result<Value, String> {
+    /// A task from the board. `due` is an ISO time with offset, or None.
+    pub fn add_task(&self, title: &str, due: Option<String>) -> Result<Value, String> {
         let title = title.trim();
         if title.is_empty() {
             return Err("empty task".into());
         }
+        let due = due.filter(|d| !d.trim().is_empty());
+        if due.as_deref().is_some_and(|d| crate::files::parse_ms(d).is_none()) {
+            return Err("That due date isn't a valid date and time".into());
+        }
         let (task, duplicate) = store::add_task(
             &self.dir,
-            NewTask { title: title.into(), source: Some("me".into()), ..Default::default() },
+            NewTask { title: title.into(), source: Some("me".into()), due, ..Default::default() },
         );
         self.push_tasks();
         Ok(json!({ "task": task, "duplicate": duplicate }))
+    }
+
+    /// Puts a reminder that just fired back for later: a one-off reminder `minutes` from now,
+    /// and its notification goes away.
+    pub fn snooze_reminder(&self, notification_id: &str, minutes: u32) -> Result<Reminder, String> {
+        if !(1..=24 * 60).contains(&minutes) {
+            return Err("Snooze for between 1 minute and 24 hours".into());
+        }
+        let text = {
+            let s = self.state.lock().unwrap();
+            s.notifications.iter().find(|n| n.id == notification_id && n.kind == "reminder").map(|n| n.title.clone())
+        }
+        .ok_or("That reminder isn't in the list any more")?;
+        let due = crate::files::iso_from_ms(chrono::Utc::now().timestamp_millis() + i64::from(minutes) * 60_000);
+        let reminder = store::add_reminder(&self.dir, &text, &due, None).ok_or("Couldn't set the reminder")?;
+        self.remove_notification(notification_id);
+        self.emit("reminders", json!(store::load_reminders(&self.dir)));
+        Ok(reminder)
     }
     pub fn update_task(&self, id: &str, done: Option<bool>, title: Option<String>) -> Result<Task, String> {
         let t = store::update_task(&self.dir, id, done, title.as_deref());

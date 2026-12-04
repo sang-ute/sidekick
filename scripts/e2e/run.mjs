@@ -112,11 +112,18 @@ const env = {
 };
 if (!opts.realClaude) Object.assign(env, { SIDEKICK_FAKE_CLAUDE: "1", SIDEKICK_CLAUDE_PATH: opts.app });
 const appLog = createWriteStream(join(artifacts, "app.log"));
-const app = spawn(opts.app, [], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-app.stdout.pipe(appLog);
-app.stderr.pipe(appLog);
+const appPids = new Set(); // every app process this run started (a spec may restart it)
+let app;
 let appExit = null;
-app.on("exit", (code) => (appExit = code));
+function startApp() {
+  appExit = null;
+  app = spawn(opts.app, [], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  appPids.add(app.pid);
+  app.stdout.pipe(appLog, { end: false });
+  app.stderr.pipe(appLog, { end: false });
+  app.on("exit", (code) => (appExit = code));
+}
+startApp();
 console.log(`Sidekick ${pkg.version} under test: ${opts.app}`);
 console.log(`  data ${dataDir}, DevTools port ${port}, ${opts.realClaude ? "real" : "fake"} Claude Code, run ${runId}\n`);
 
@@ -159,6 +166,24 @@ const ctx = {
     const match = PAGES[name];
     return (await targets(port)).filter((t) => (match instanceof RegExp ? match.test(t.url) : t.url.includes(match))).length;
   },
+  /** Quits the app and starts it again on the same data folder, like a reboot. */
+  async restart() {
+    for (const name of Object.keys(windows)) ctx.forget(name);
+    killTree(app.pid);
+    await waitFor(async () => (await targets(port).catch(() => [])).length === 0, { what: "the old app to exit" }).catch(() => {});
+    startApp();
+    await ctx.waitUntilReady();
+  },
+  /** The mascot and chat windows have loaded and the core answers. */
+  async waitUntilReady() {
+    await waitFor(async () => (await targets(port).catch(() => [])).some((t) => t.url.includes("mascot.html")), {
+      timeout: 60000,
+      what: "the app's windows (is WebView2 installed?)",
+    });
+    await ctx.win("mascot");
+    await ctx.win("panel");
+    await waitFor(async () => (await ctx.invoke("hello")).config, { timeout: 30000, what: "the core to answer" });
+  },
 };
 
 // ---------- run the specs ----------
@@ -180,14 +205,7 @@ async function record(spec, name, fn) {
 }
 
 try {
-  await waitFor(async () => (await targets(port)).some((t) => t.url.includes("mascot.html")), {
-    timeout: 60000,
-    what: "the app's windows (is WebView2 installed?)",
-  });
-  // Ready means: the mascot and chat windows have loaded and the core answers.
-  await ctx.win("mascot");
-  await ctx.win("panel");
-  await waitFor(async () => (await ctx.invoke("hello")).config, { timeout: 30000, what: "the core to answer" });
+  await ctx.waitUntilReady();
   const specDir = join(here, "specs");
   // Spec files are dealt round-robin to the shards; each shard runs its own app instance.
   const files = readdirSync(specDir)
@@ -230,7 +248,7 @@ await record("whole run", "no console or terminal window ever appeared", () => {
   const lines = readLines(windowLog);
   const parent = new Map(lines.filter((l) => l.kind === "proc").map((l) => [l.pid, l.ppid]));
   const ours = (pid) => {
-    for (let p = pid, i = 0; p && i < 50; p = parent.get(p), i++) if (p === app.pid) return true;
+    for (let p = pid, i = 0; p && i < 50; p = parent.get(p), i++) if (appPids.has(p)) return true;
     return false;
   };
   const TERMINALS = new Set(["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow"]);

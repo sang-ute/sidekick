@@ -311,6 +311,12 @@ button.n-row { width: 100%; margin: 0; border: 0; border-left: 3px solid var(--k
 }
 .n-item:hover .n-x { opacity: 1; }
 .n-x:hover { background: var(--n-line); color: var(--n-text); }
+.n-snooze { display: flex; align-items: center; gap: 6px; padding: 0 10px 8px 36px; font-size: 11.5px; color: var(--n-muted); }
+.n-snooze button {
+  padding: 2px 9px; border-radius: 8px; border: 1px solid var(--n-line);
+  background: var(--n-bg); color: var(--n-text); font-size: 11.5px; font-weight: 600;
+}
+.n-snooze button:hover { background: var(--n-hover); }
 .n-empty { flex: none; margin: 0; padding: 12px; text-align: center; color: var(--n-muted); font-size: 12px; border-top: 1px solid var(--n-line); }
 
 .n-foot { flex: none; display: flex; gap: 6px; padding: 7px 10px 9px; border-top: 1px solid var(--n-line); }

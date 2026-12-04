@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { hello, reminder, task } from "../test/fixtures";
@@ -157,5 +157,44 @@ describe("Panel: reminders", () => {
     await user.click(within(document.getElementById("remList")!).getByTitle("Delete"));
     expect(core.called("reminder_delete")[0].args).toEqual({ id: "soon" });
     await waitFor(() => expect(core.called("reminders_list").length).toBeGreaterThanOrEqual(2));
+  });
+});
+
+describe("Panel: due dates and search", () => {
+  it("adds a task with an optional due date", async () => {
+    const { core, user } = await open({}, { task_add: (a) => ({ task: task({ title: String(a.title) }), duplicate: false }) });
+    await user.type(screen.getByPlaceholderText("Add a task…"), "Hand in essay");
+    fireEvent.change(screen.getByLabelText("Due date (optional)"), { target: { value: "2026-12-20T17:30" } });
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+    const args = core.called("task_add")[0].args;
+    expect(args.title).toBe("Hand in essay");
+    expect(args.due).toBe(new Date("2026-12-20T17:30").toISOString());
+    expect(screen.getByLabelText<HTMLInputElement>("Due date (optional)").value).toBe("");
+
+    await user.type(screen.getByPlaceholderText("Add a task…"), "No deadline{Enter}");
+    expect(core.called("task_add")[1].args.due).toBeUndefined();
+  });
+
+  it("filters the board by title and notes, and says when nothing matches", async () => {
+    const { user } = await open({
+      tasks: [
+        task({ id: "a", title: "Email professor" }),
+        task({ id: "b", title: "Buy milk", notes: "oat, from the corner shop" }),
+        task({ id: "c", title: "Email landlord", done: true, doneAt: "2026-11-16T10:00:00.000Z" }),
+      ],
+    });
+    const board = () => Array.from(document.querySelectorAll(".notes:not(.done) .note .title"), (t) => t.textContent);
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
+    await user.type(search, "email");
+    expect(board()).toEqual(["Email professor"]);
+    expect(screen.getByText("Done (1)")).toBeTruthy();
+    await user.clear(search);
+    await user.type(search, "corner shop");
+    expect(board()).toEqual(["Buy milk"]);
+    expect(screen.getByRole("tab", { name: /Tasks/ }).textContent).toContain("2"); // the count isn't filtered
+    await user.clear(search);
+    await user.type(search, "zebra");
+    expect(board()).toEqual([]);
+    expect(screen.getByText("No tasks match “zebra”.").hidden).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ mod core;
 #[cfg(feature = "test-support")]
 pub mod fake_claude;
 pub mod files;
+mod history;
 mod integrations;
 pub mod mcp;
 mod proc;
@@ -66,6 +67,7 @@ pub fn run() {
             commands::task_delete,
             commands::reminders_list,
             commands::reminder_delete,
+            commands::reminder_snooze,
             commands::notifications_clear,
             commands::notification_delete,
             commands::settings_get,

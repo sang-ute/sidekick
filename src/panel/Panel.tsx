@@ -137,6 +137,8 @@ export function Panel() {
   const [view, setView] = useState<View>("tasks");
   const [input, setInput] = useState("");
   const [taskInput, setTaskInput] = useState("");
+  const [taskDue, setTaskDue] = useState(""); // datetime-local value, "" = no due date
+  const [search, setSearch] = useState("");
   const [syncing, setSyncing] = useState(false);
   const lastTab = useRef<"tasks" | "chat">("tasks");
   const missing = useRef(false);
@@ -224,8 +226,10 @@ export function Panel() {
     e.preventDefault();
     const title = taskInput.trim();
     if (!title) return;
+    const due = taskDue ? new Date(taskDue).toISOString() : undefined;
     setTaskInput("");
-    api.addTask(title).catch(showErr);
+    setTaskDue("");
+    api.addTask(title, due).catch(showErr);
   };
   const sync = async () => {
     setSyncing(true);
@@ -234,6 +238,11 @@ export function Panel() {
 
   const open = tasks.filter((t) => !t.done).toSorted((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || b.createdAt.localeCompare(a.createdAt));
   const done = tasks.filter((t) => t.done).toSorted((a, b) => (b.doneAt || "").localeCompare(a.doneAt || ""));
+  // Search narrows what's shown; the tab count still counts every open task.
+  const query = search.trim().toLowerCase();
+  const matches = (t: Task) => !query || t.title.toLowerCase().includes(query) || t.notes.toLowerCase().includes(query);
+  const shownOpen = open.filter(matches);
+  const shownDone = done.filter(matches);
 
   return (
     <section id="panel" className="panel">
@@ -264,14 +273,18 @@ export function Panel() {
         <div className="board-head">
           <form className="task-add" onSubmit={addTask}>
             <input placeholder="Add a task…" autoComplete="off" maxLength={200} value={taskInput} onChange={(e) => setTaskInput(e.target.value)} />
+            <input type="datetime-local" className="due-input" aria-label="Due date (optional)" title="Due date (optional)" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+            <button type="submit" className="add-btn" aria-label="Add task" title="Add task">＋</button>
           </form>
           <button className="sync" title="Check GitHub, Gmail and YouTube for new to-dos" disabled={chat.busy || syncing} onClick={sync}>🔄 Sync</button>
         </div>
-        <ul className="notes">{open.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>
+        <input type="search" className="task-search" placeholder="Search tasks…" aria-label="Search tasks" hidden={tasks.length === 0} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <ul className="notes">{shownOpen.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>
         <p className="muted empty" hidden={open.length > 0}>All clear ✨ Press <b>Sync</b> to pull to-dos from GitHub, Gmail and YouTube, or add one above.</p>
-        <details className="done-box" hidden={done.length === 0}>
-          <summary>Done ({done.length})</summary>
-          <ul className="notes done">{done.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>
+        <p className="muted no-match" hidden={!query || shownOpen.length + shownDone.length > 0}>No tasks match “{search.trim()}”.</p>
+        <details className="done-box" hidden={shownDone.length === 0}>
+          <summary>Done ({shownDone.length})</summary>
+          <ul className="notes done">{shownDone.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>
         </details>
       </div>
 
