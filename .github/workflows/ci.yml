@@ -73,7 +73,7 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color
       - name: Audit the npm packages the app ships
         run: npm audit --omit=dev --audit-level=high
-      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-audit
       - name: Audit the Rust crates
