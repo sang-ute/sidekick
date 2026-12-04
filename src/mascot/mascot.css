@@ -170,7 +170,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------- happy: bounce + arms up ---------- */
 .pet.happy .body { animation: hop 0.6s ease-out 2; }
 .pet.happy .arm { animation: wave 0.3s ease-in-out 4; }
-.pet.happy .eye ellipse { ry: 5; }
+.pet.happy .eye ellipse { ry: 5px; } /* a unit is required in CSS; same 10px-tall squint */
 
 /* ---------- alert: ringing a reminder bell ---------- */
 .pet.alert .body { animation: hop 0.7s ease-out infinite; }
