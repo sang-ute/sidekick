@@ -237,6 +237,10 @@ pub fn toggle_panel(app: &AppHandle) {
 }
 
 pub fn open_settings(app: &AppHandle) {
+    // Check-then-build as one step: two calls at once (a double-click, tray + mascot) must
+    // not both see "no window" and open two.
+    static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = OPENING.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(w) = win(app, "settings") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -333,7 +337,7 @@ fn spawn_pointer_loop(app: AppHandle) {
                     && s.rects.iter().any(|r| lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h);
                 let want_ignore = !(inside || s.dragging);
                 let eyes = ((lx - w / 2.0).round() as i64, (ly - (h - 66.0 * pet_scale)).round() as i64);
-                let changed = tick % 2 == 0 && eyes != s.last_eyes;
+                let changed = tick.is_multiple_of(2) && eyes != s.last_eyes;
                 if changed {
                     s.last_eyes = eyes;
                 }
