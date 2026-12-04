@@ -55,6 +55,13 @@ impl Mcp {
         self.stdin.flush().unwrap();
     }
 
+    /// Sends raw bytes as one line (for malformed input such as invalid UTF-8).
+    pub fn send_bytes(&mut self, bytes: &[u8]) {
+        self.stdin.write_all(bytes).unwrap();
+        self.stdin.write_all(b"\n").unwrap();
+        self.stdin.flush().unwrap();
+    }
+
     /// The next message from the server (fails the test after 15 s of silence).
     pub fn read(&mut self) -> Value {
         let line = self.lines.recv_timeout(Duration::from_secs(15)).expect("the MCP server answered");

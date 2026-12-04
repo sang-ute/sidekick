@@ -153,8 +153,11 @@ const ctx = {
     return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null;
   },
   async hasWindow(name) {
+    return (await ctx.countWindows(name)) > 0;
+  },
+  async countWindows(name) {
     const match = PAGES[name];
-    return (await targets(port)).some((t) => (match instanceof RegExp ? match.test(t.url) : t.url.includes(match)));
+    return (await targets(port)).filter((t) => (match instanceof RegExp ? match.test(t.url) : t.url.includes(match))).length;
   },
 };
 
