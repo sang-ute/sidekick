@@ -12,7 +12,7 @@
     "vite:dev": "vite",
     "vite:build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "npm run lint:ui && npm run lint:rust",
+    "lint": "npm run lint:ui && npm run lint:rust && node scripts/check-tauri-versions.mjs",
     "lint:ui": "oxlint --type-aware --deny-warnings src scripts vite.config.ts vitest.config.ts",
     "lint:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --features test-support -- -D warnings",
     "format": "cargo fmt --manifest-path src-tauri/Cargo.toml",

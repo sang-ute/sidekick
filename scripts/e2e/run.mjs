@@ -117,11 +117,15 @@ let app;
 let appExit = null;
 function startApp() {
   appExit = null;
-  app = spawn(opts.app, [], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-  appPids.add(app.pid);
-  app.stdout.pipe(appLog, { end: false });
-  app.stderr.pipe(appLog, { end: false });
-  app.on("exit", (code) => (appExit = code));
+  const proc = spawn(opts.app, [], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  app = proc;
+  appPids.add(proc.pid);
+  proc.stdout.pipe(appLog, { end: false });
+  proc.stderr.pipe(appLog, { end: false });
+  // After a restart the killed app's exit can arrive late: only the current app's exit counts.
+  proc.on("exit", (code) => {
+    if (proc === app) appExit = code;
+  });
 }
 startApp();
 console.log(`Sidekick ${pkg.version} under test: ${opts.app}`);
