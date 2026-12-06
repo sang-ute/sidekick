@@ -1,0 +1,3 @@
+/* Line icons from icons.tsx: stroked in the text color. Shared by theme.css and the mascot window
+   (which skips theme.css so its box-sizing reset doesn't touch the pet). */
+.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

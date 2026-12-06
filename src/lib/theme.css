@@ -1,5 +1,6 @@
 /* Shared base and controls for the windows. Colors come from tokens.css. */
 @import "./tokens.css";
+@import "./icons.css";
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -10,9 +11,6 @@ button { cursor: pointer; }
 code, .mono { font-family: var(--font-mono); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent-soft); }
-
-/* ---------- icons ---------- */
-.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- app badge: the integration's letters on its color ---------- */
 .badge {

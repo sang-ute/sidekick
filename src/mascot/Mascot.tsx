@@ -154,7 +154,7 @@ export function Mascot() {
       const min = 60_000;
       const iso = (offset: number) => new Date(Date.now() + offset).toISOString();
       ctl.applyConfig({});
-      setTasks([{ id: "a", done: false }, { id: "b", done: false }, { id: "c", done: false }, { id: "d", done: true }] as Task[]);
+      setTasks([{ id: "a", source: "github", done: false }, { id: "b", source: "github", done: false }, { id: "c", source: "gmail", done: false }, { id: "d", source: "me", done: true }] as Task[]);
       setReminders([{ id: "r1", text: "Stand up and stretch", dueAt: iso(25 * min), repeat: "none", createdAt: iso(0) }]);
       setNotifications([
         { id: "n1", kind: "reminder", title: "Drink some water", body: "Reminder you set at 14:05", link: "", at: iso(-2 * min) },
@@ -332,10 +332,15 @@ export function Mascot() {
       >
         <header className="n-head">
           <svg className="n-avatar" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="13" r="10" className="n-avatar-body" />
-            <circle cx="8.6" cy="12.5" r="1.6" className="n-avatar-eye" />
-            <circle cx="15.4" cy="12.5" r="1.6" className="n-avatar-eye" />
-            <path d="M19 1.5 Q19.5 4.5 22.5 5 Q19.5 5.5 19 8.5 Q18.5 5.5 15.5 5 Q18.5 4.5 19 1.5Z" className="n-avatar-spark" />
+            {/* Kit's head, outlined like the pet */}
+            <g transform="translate(-4.8 -0.9) scale(0.28)">
+              <path className="n-avatar-body" d="M35 46 Q25 22 29 11 Q38 15 55 33 Z" />
+              <path className="n-avatar-body" d="M85 46 Q95 22 91 11 Q82 15 65 33 Z" />
+              <ellipse className="n-avatar-body" cx="60" cy="56" rx="34" ry="29" />
+              <circle className="n-avatar-eye" cx="47" cy="61" r="5" />
+              <circle className="n-avatar-eye" cx="73" cy="61" r="5" />
+              <path className="n-avatar-spark" d="M60 26 Q61.6 34.4 70 36 Q61.6 37.6 60 46 Q58.4 37.6 50 36 Q58.4 34.4 60 26Z" />
+            </g>
           </svg>
           <strong className="n-name">Sidekick</strong>
           <span className="n-status">{nStatus}</span>
@@ -413,85 +418,81 @@ export function Mascot() {
         onAnimationEnd={(e) => { if (e.animationName === "hop") setHop(false); }}
       >
         <svg viewBox="0 0 120 124" width="120" height="124" aria-hidden="true">
+          {/* "Kit", drawn like an ink sketch: outlined flat shapes, a wobbly line that "boils" */}
           <defs>
-            <linearGradient id="skin" x1="0" y1="0" x2="0.4" y2="1">
-              <stop offset="0" stopColor="#8fd0ff" />
-              <stop offset="1" stopColor="#2f7fd8" />
-            </linearGradient>
-            <linearGradient id="sparkFill" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#ffffff" />
-              <stop offset="1" stopColor="#cfe8ff" />
-            </linearGradient>
-            <radialGradient id="glow">
-              <stop offset="0" stopColor="#e6f9ff" />
-              <stop offset="1" stopColor="#9fe3ff" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="bellFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ffe28a" />
-              <stop offset="1" stopColor="#f2b632" />
-            </linearGradient>
+            <filter id="sketch1" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={2} seed={1} /><feDisplacementMap in="SourceGraphic" scale={2.4} /></filter>
+            <filter id="sketch2" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={2} seed={7} /><feDisplacementMap in="SourceGraphic" scale={2.4} /></filter>
+            <filter id="sketch3" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={2} seed={13} /><feDisplacementMap in="SourceGraphic" scale={2.4} /></filter>
           </defs>
-
-          <ellipse className="shadow" cx="60" cy="117" rx="30" ry="5" />
+          <path className="shadow" d="M38 115 Q60 112.5 82 115" />
 
           <g className="body">
-            {/* legs */}
-            <rect className="leg legL" x="40" y="96" width="12" height="14" rx="6" />
-            <rect className="leg legR" x="68" y="96" width="12" height="14" rx="6" />
-            {/* arms */}
-            <ellipse className="arm armL" cx="20" cy="74" rx="7" ry="11" />
-            <ellipse className="arm armR" cx="100" cy="74" rx="7" ry="11" />
-
-            {/* antenna */}
-            <path className="stem" d="M60 34 Q58 24 62 16" />
             <g className="waves">
-              <circle cx="62" cy="14" r="9" /><circle cx="62" cy="14" r="9" /><circle cx="62" cy="14" r="9" />
+              <circle cx="60" cy="36" r="9" /><circle cx="60" cy="36" r="9" /><circle cx="60" cy="36" r="9" />
             </g>
-            <g className="data">
-              <circle cx="62" cy="14" r="2.3" /><circle cx="62" cy="14" r="2" />
-              <circle cx="62" cy="14" r="2.3" /><circle cx="62" cy="14" r="1.8" />
+
+            {/* tail and legs sit behind the torso, so they never come loose when they move */}
+            <path className="fur tail" d="M50 107 C36 112 16 108 13 92 C11 82 10 72 17 67 C23 63 31 68 29 76 C28 81 24 84 24 88 C24 94 32 98 46 96 Z" />
+            <ellipse className="leg legL" cx="49" cy="106.5" rx="7.5" ry="5" />
+            <ellipse className="leg legR" cx="71" cy="106.5" rx="7.5" ry="5" />
+            <ellipse className="fur torso" cx="60" cy="92" rx="23" ry="17" />
+
+            <g className="head">
+              <path className="fur ear earL" d="M35 46 Q25 22 29 11 Q38 15 55 33 Z" />
+              <path className="fur ear earR" d="M85 46 Q95 22 91 11 Q82 15 65 33 Z" />
+              <ellipse className="fur" cx="60" cy="56" rx="34" ry="29" />
+
+              <circle className="spark-glow" cx="60" cy="36" r="10" />
+              <path className="spark" d="M60 28.5 Q61.2 34.8 67.5 36 Q61.2 37.2 60 43.5 Q58.8 37.2 52.5 36 Q58.8 34.8 60 28.5Z" />
+
+              <ellipse className="cheek" cx="39" cy="68" rx="4" ry="2.3" />
+              <ellipse className="cheek" cx="81" cy="68" rx="4" ry="2.3" />
+
+              <g className="eyes" ref={eyesRef}>
+                <g className="eye"><ellipse cx="47" cy="60" rx="3.2" ry="4" /></g>
+                <g className="eye"><ellipse cx="73" cy="60" rx="3.2" ry="4" /></g>
+                <path className="lid lidL" d="M42.5 61 Q47 56.5 51.5 61" />
+                <path className="lid lidR" d="M68.5 61 Q73 56.5 77.5 61" />
+              </g>
+              <path className="brow browL" d="M42.5 52.5 Q47 51.5 50.5 49.5" />
+              <path className="brow browR" d="M77.5 52.5 Q73 51.5 69.5 49.5" />
+
+              <path className="nose" d="M58 65.5 Q60 65 62 65.5 L60 67.6 Z" />
+              <path className="mouth smile" d="M55.5 70.5 Q60 74.5 64.5 70.5" />
+              <path className="mouth hmm" d="M56 72.5 Q60 73.2 64 70.6" />
+              <ellipse className="mouth talk" cx="60" cy="72.5" rx="3.4" ry="3" />
+              <path className="mouth sad" d="M56 74 Q60 70.5 64 74" />
+              <ellipse className="mouth oh" cx="60" cy="72.5" rx="2.2" ry="2.7" />
+              <path className="mouth grin" d="M55 70.2 Q60 71.4 65 70.2 Q64.5 76.2 60 76.4 Q55.5 76.2 55 70.2 Z" />
             </g>
-            <circle className="spark-glow" cx="62" cy="14" r="13" fill="url(#glow)" />
-            <path className="spark" fill="url(#sparkFill)" d="M62 4 Q63.6 12.4 72 14 Q63.6 15.6 62 24 Q60.4 15.6 52 14 Q60.4 12.4 62 4Z" />
 
-            {/* body */}
-            <rect x="18" y="32" width="84" height="72" rx="32" fill="url(#skin)" />
-            <ellipse className="belly" cx="60" cy="86" rx="24" ry="13" />
-
-            {/* face */}
-            <g className="eyes" ref={eyesRef}>
-              <g className="eye"><ellipse cx="46" cy="62" rx="6.5" ry="8.5" /><circle className="shine" cx="48.5" cy="58.5" r="2.4" /></g>
-              <g className="eye"><ellipse cx="74" cy="62" rx="6.5" ry="8.5" /><circle className="shine" cx="76.5" cy="58.5" r="2.4" /></g>
-              <path className="lid lidL" d="M39 63 Q46 68 53 63" />
-              <path className="lid lidR" d="M67 63 Q74 68 81 63" />
-            </g>
-            <ellipse className="cheek" cx="35" cy="75" rx="6" ry="3.5" />
-            <ellipse className="cheek" cx="85" cy="75" rx="6" ry="3.5" />
-            <path className="mouth smile" d="M54 76 Q60 82 66 76" />
-            <ellipse className="mouth talk" cx="60" cy="79" rx="4.5" ry="3.5" />
-            <path className="mouth sad" d="M55 80 Q60 75 65 80" />
-            <ellipse className="mouth oh" cx="60" cy="79" rx="3" ry="3.6" />
-
-            {/* reminder bell, held in the right hand */}
+            {/* reminder bell, behind the paw that grips it */}
             <g className="bell">
-              <circle cx="115" cy="57" r="2.2" className="bell-ring-top" />
-              <path d="M107 70 Q107 60 115 60 Q123 60 123 70 L125 73 L105 73 Z" fill="url(#bellFill)" className="bell-body" />
-              <circle cx="115" cy="75.5" r="2" className="bell-clapper" />
+              <circle cx="92.5" cy="74.5" r="2.2" className="bell-ring-top" />
+              <path d="M85.5 88 Q85.5 77 92.5 77 Q99.5 77 99.5 88 L101.5 91 L83.5 91 Z" className="bell-body" />
+              <circle cx="92.5" cy="93.3" r="1.9" className="bell-clapper" />
+            </g>
+            <ellipse className="arm armL" cx="38.5" cy="90" rx="5" ry="8" />
+            <ellipse className="arm armR" cx="81.5" cy="90" rx="5" ry="8" />
+
+            <g className="data">
+              <circle cx="60" cy="36" r="2.3" /><circle cx="60" cy="36" r="2" />
+              <circle cx="60" cy="36" r="2.3" /><circle cx="60" cy="36" r="1.8" />
             </g>
             <g className="rings">
-              <path d="M128 60 Q132 66 128 72" /><path d="M132 56 Q138 66 132 76" />
+              <path d="M105 79 Q109 85 105 91" /><path d="M109 75 Q115 85 109 95" />
             </g>
           </g>
 
           {/* "!" pop for reminders */}
           <g className="exclaim">
-            <circle cx="22" cy="14" r="9" />
-            <rect x="20.6" y="8" width="2.8" height="7.4" rx="1.4" />
-            <circle cx="22" cy="18.8" r="1.6" />
+            <circle cx="13" cy="26" r="8.5" />
+            <rect x="11.6" y="20.4" width="2.8" height="7" rx="1.4" />
+            <circle cx="13" cy="30.8" r="1.6" />
           </g>
 
-          <g className="zzz"><text x="88" y="30">z</text><text x="98" y="18">z</text></g>
-          <g className="dots"><circle cx="86" cy="22" r="3" /><circle cx="96" cy="16" r="3" /><circle cx="106" cy="10" r="3" /></g>
+          <g className="zzz"><text x="101" y="36">z</text><text x="110" y="22">z</text></g>
+          <g className="dots"><circle cx="100" cy="32" r="2.4" /><circle cx="107" cy="23" r="3" /><circle cx="114" cy="13" r="3.6" /></g>
         </svg>
         {/* custom skin: mascot.png / .gif / .webp in the data folder */}
         <img className="skin" alt="" src={skin || undefined} hidden={!skin} />

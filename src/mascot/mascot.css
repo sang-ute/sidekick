@@ -19,7 +19,7 @@ html, body {
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* art: start */
-/* ---------- pet ---------- */
+/* ---------- pet: "Kit", a fox-kit drawn like an ink sketch: outlined flat shapes, a wobbly line ---------- */
 .pet {
   position: absolute; left: 50%; bottom: 4px; width: 120px; height: 124px;
   transform: translateX(-50%) scale(var(--scale));
@@ -27,73 +27,94 @@ button { font: inherit; color: inherit; cursor: pointer; }
   cursor: grab; touch-action: none;
 }
 .pet.dragging { cursor: grabbing; }
-.pet svg { overflow: visible; display: block; }
+.pet svg { overflow: visible; display: block; filter: url(#sketch1); animation: boil 0.66s step-end infinite; }
+/* the hand-drawn line "boils": three wobble seeds swap in turn, like redrawn animation frames */
+@keyframes boil { 0% { filter: url(#sketch1); } 33% { filter: url(#sketch2); } 66% { filter: url(#sketch3); } }
 
-.shadow { fill: #0b1e36; opacity: 0.2; transform-origin: 60px 117px; }
-.leg, .arm { fill: #2766b8; }
+/* palette: one ink for every line, a pale blue wash, the brand blue on the spark */
+.fur, .leg, .arm { fill: #dce8f9; stroke: #1f2f4a; stroke-width: 2.2; stroke-linejoin: round; }
+.nose { fill: #1f2f4a; }
+
+.shadow { fill: none; stroke: #1f2f4a; stroke-width: 2; stroke-linecap: round; opacity: 0.3; transform-origin: 60px 115px; }
 .arm { transform-box: fill-box; transform-origin: 50% 20%; }
-.armL { transform-origin: 80% 20%; }
-.stem { fill: none; stroke: #2766b8; stroke-width: 3; stroke-linecap: round; }
-.spark { stroke: #9fd8ff; stroke-width: 0.8; transform-box: fill-box; transform-origin: center; animation: twinkle 4s ease-in-out infinite; }
-.spark-glow { opacity: 0.35; transform-box: fill-box; transform-origin: center; }
-.belly { fill: #fff; opacity: 0.2; }
-.eye ellipse { fill: #14243a; }
-.shine { fill: #fff; }
+.head { transform-origin: 60px 86px; }
+.earL { transform-origin: 44px 38px; animation: twitchL 6.5s ease-in-out infinite; }
+.earR { transform-origin: 76px 38px; animation: twitchR 9s ease-in-out 2.2s infinite; }
+.tail { transform-origin: 44px 100px; animation: wag 2.8s ease-in-out infinite; }
+.spark { fill: #2a6fdb; stroke: #1f2f4a; stroke-width: 1.6; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; animation: twinkle 4s ease-in-out infinite; }
+.spark-glow { fill: #8dbdff; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.eye ellipse { fill: #1f2f4a; }
 .eye { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
 .eyes { transition: transform 0.12s ease-out; }
-.lid { fill: none; stroke: #14243a; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }
-.cheek { fill: #ff9fb4; opacity: 0.5; }
-.mouth { fill: none; stroke: #14243a; stroke-width: 2.6; stroke-linecap: round; }
-.mouth.talk { fill: #173054; stroke: none; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.mouth.oh { fill: #173054; stroke: none; opacity: 0; }
-.mouth.sad { opacity: 0; }
+.lid, .brow { fill: none; stroke: #1f2f4a; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }
+.brow { stroke-width: 2.2; }
+.cheek { fill: #ff98ab; opacity: 0.5; }
+.mouth { fill: none; stroke: #1f2f4a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mouth.talk { fill: #1f2f4a; stroke: none; opacity: 0; transform-box: fill-box; transform-origin: 50% 0; }
+.mouth.oh { fill: #1f2f4a; stroke: none; opacity: 0; }
+.mouth.sad, .mouth.hmm { opacity: 0; }
+.mouth.grin { fill: #1f2f4a; stroke: none; opacity: 0; }
 .zzz, .dots, .waves, .data, .bell, .rings, .exclaim { opacity: 0; }
-.zzz text { fill: #7f93ab; font: 700 12px "Segoe UI", sans-serif; }
-.dots circle { fill: #7f93ab; }
-.waves circle { fill: none; stroke: #3aa0ff; stroke-width: 2.2; transform-box: fill-box; transform-origin: center; }
-.data circle { fill: #3aa0ff; stroke: #ffffff; stroke-width: 0.9; }
-.bell { transform-origin: 115px 57px; }
-.bell-ring-top { fill: #f2b632; }
-.bell-body { stroke: #c98e12; stroke-width: 0.8; }
-.bell-clapper { fill: #c98e12; }
-.rings path { fill: none; stroke: #ffcf4d; stroke-width: 2; stroke-linecap: round; }
+.zzz text { fill: #8a97a8; font: 700 12px "Segoe UI", sans-serif; }
+.dots circle { fill: #8a97a8; }
+.waves circle { fill: none; stroke: #5c9bf0; stroke-width: 1.6; transform-box: fill-box; transform-origin: center; }
+.data circle { fill: #8dbdff; stroke: #ffffff; stroke-width: 0.9; }
+.data circle:nth-child(even) { fill: #f2b632; }
+.bell { transform-origin: 92.5px 74.5px; }
+.bell-body { fill: #f2b632; stroke: #1f2f4a; stroke-width: 1.6; stroke-linejoin: round; }
+.bell-ring-top, .bell-clapper { fill: #c98e12; }
+.rings path { fill: none; stroke: #f2b632; stroke-width: 2; stroke-linecap: round; }
 .exclaim { transform-box: fill-box; transform-origin: 50% 100%; }
-.exclaim circle:first-child { fill: #ff5a5f; }
-.exclaim rect, .exclaim circle:last-child { fill: #fff; }
+.exclaim circle:first-child { fill: #e5484d; stroke: #1f2f4a; stroke-width: 1.6; }
+.exclaim rect, .exclaim circle:last-child { fill: #ffffff; }
 
 .body { transform-origin: 60px 110px; animation: breathe 3.2s ease-in-out infinite; }
 
 @keyframes breathe { 50% { transform: translateY(-2px) scaleY(1.02); } }
 @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
 @keyframes twinkle { 0%, 80%, 100% { transform: rotate(0) scale(1); } 90% { transform: rotate(45deg) scale(1.15); } }
+@keyframes twitchL { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-12deg); } 92% { transform: rotate(0); } 95% { transform: rotate(-6deg); } }
+@keyframes twitchR { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(12deg); } 92% { transform: rotate(0); } 95% { transform: rotate(6deg); } }
+@keyframes wag { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { from { opacity: 1; transform: scale(1); } to { opacity: 0.45; transform: scale(1.25); } }
 @keyframes dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes wave { 50% { transform: rotate(-35deg); } }
+@keyframes waveL { 50% { transform: rotate(35deg); } }
 
 /* idle: an occasional hop (class added from JS) */
 .pet.hop .body { animation: hop 0.6s ease-out; }
 .pet.hop .shadow { animation: shadowHop 0.6s ease-out; }
 @keyframes hop { 30% { transform: translateY(-16px) scaleY(1.04); } 60% { transform: translateY(0) scaleY(0.92); } 80% { transform: scaleY(1.02); } }
-@keyframes shadowHop { 30% { transform: scale(0.7); opacity: 0.1; } }
+@keyframes shadowHop { 30% { transform: scale(0.7); opacity: 0.08; } }
 
 /* hover */
 .pet.idle:hover .armR { animation: wave 0.5s ease-in-out 2; }
+.pet.idle:hover .earR { animation: twitchR 0.6s ease-in-out; }
 
-/* ---------- thinking: handling a request ---------- */
+/* ---------- thinking: handling a request (head tilts, one ear flicks, spark spins) ---------- */
 .pet.thinking .body { animation: sway 1.6s ease-in-out infinite; }
+.pet.thinking .head { animation: tilt 3.2s ease-in-out infinite; }
+.pet.thinking .earL { animation: twitchL 1.8s ease-in-out infinite; }
 .pet.thinking .spark { animation: spin 1.1s linear infinite; }
 .pet.thinking .spark-glow { opacity: 1; animation: pulse 0.9s ease-in-out infinite alternate; }
 .pet.thinking .dots { opacity: 1; }
 .pet.thinking .dots circle { animation: dot 1.2s infinite; }
 .pet.thinking .dots circle:nth-child(2) { animation-delay: 0.2s; }
 .pet.thinking .dots circle:nth-child(3) { animation-delay: 0.4s; }
-.pet.thinking .armL { animation: wave 1.6s ease-in-out infinite; }
+.pet.thinking .armL { animation: waveL 1.6s ease-in-out infinite; }
+.pet.thinking .tail { animation-duration: 4s; }
+.pet.thinking .smile { opacity: 0; }
+.pet.thinking .hmm { opacity: 1; }
 @keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-1px); } }
+@keyframes tilt { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(-2deg); } }
 
-/* ---------- fetching: pulling in data ---------- */
+/* ---------- fetching: pulling in data (ears perk, "o" mouth, radar from the spark) ---------- */
 .pet.fetching .body { animation: bounce 0.42s ease-in-out infinite; }
 .pet.fetching .shadow { animation: shadowBounce 0.42s ease-in-out infinite; }
+.pet.fetching .earL { animation: perkL 0.42s ease-in-out infinite alternate; }
+.pet.fetching .earR { animation: perkR 0.42s ease-in-out infinite alternate-reverse; }
+.pet.fetching .tail { animation: wag 0.42s ease-in-out infinite; }
 .pet.fetching .spark { animation: spin 0.6s linear infinite; }
 .pet.fetching .spark-glow { opacity: 1; animation: pulse 0.35s ease-in-out infinite alternate; }
 .pet.fetching .waves { opacity: 1; }
@@ -108,63 +129,88 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pet.fetching .eyes { animation: dart 0.7s ease-in-out infinite alternate; }
 .pet.fetching .smile { opacity: 0; }
 .pet.fetching .oh { opacity: 1; }
-.pet.fetching .arm { animation: pump 0.42s ease-in-out infinite alternate; }
+.pet.fetching .armR { animation: pump 0.42s ease-in-out infinite alternate; }
+.pet.fetching .armL { animation: pump 0.42s ease-in-out infinite alternate-reverse; }
 .pet.fetching .legL { animation: step 0.42s ease-in-out infinite alternate; }
 .pet.fetching .legR { animation: step 0.42s ease-in-out infinite alternate-reverse; }
 @keyframes bounce { 50% { transform: translateY(-5px) scaleY(1.03); } }
-@keyframes shadowBounce { 50% { transform: scale(0.85); opacity: 0.12; } }
-@keyframes radar { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes shadowBounce { 50% { transform: scale(0.85); opacity: 0.1; } }
+@keyframes radar { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(3.4); opacity: 0; } }
 @keyframes dart { from { transform: translate(-3.5px, -1px); } to { transform: translate(3.5px, -1px); } }
 @keyframes pump { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
 @keyframes step { to { transform: translateY(-3px); } }
-@keyframes in1 { 0% { transform: translate(-44px, 26px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
-@keyframes in2 { 0% { transform: translate(46px, 20px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
-@keyframes in3 { 0% { transform: translate(-30px, -8px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
-@keyframes in4 { 0% { transform: translate(34px, -12px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes perkL { from { transform: rotate(4deg); } to { transform: rotate(9deg); } }
+@keyframes perkR { from { transform: rotate(-4deg); } to { transform: rotate(-9deg); } }
+@keyframes in1 { 0% { transform: translate(-46px, 30px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes in2 { 0% { transform: translate(48px, 24px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes in3 { 0% { transform: translate(-36px, -14px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes in4 { 0% { transform: translate(38px, -18px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(0, 0); opacity: 0; } }
 
-/* ---------- talking: mouth flaps ---------- */
+/* ---------- talking: mouth flaps, ears bob ---------- */
 .pet.talking .smile { opacity: 0; }
 .pet.talking .talk { opacity: 1; animation: talk 0.22s ease-in-out infinite alternate; }
-.pet.talking .spark-glow { opacity: 0.8; }
+.pet.talking .spark-glow { opacity: 0.6; }
 .pet.talking .body { animation: breathe 1.2s ease-in-out infinite; }
+.pet.talking .earL { animation: perkL 0.6s ease-in-out infinite alternate; }
+.pet.talking .earR { animation: perkR 0.6s ease-in-out 0.3s infinite alternate; }
+.pet.talking .tail { animation-duration: 1.2s; }
 @keyframes talk { to { transform: scaleY(0.35); } }
 
-/* ---------- happy: bounce + arms up ---------- */
+/* ---------- happy: hop, paws wave, ^ ^ eyes, open grin, tail wags fast ---------- */
 .pet.happy .body { animation: hop 0.6s ease-out 2; }
-.pet.happy .arm { animation: wave 0.3s ease-in-out 4; }
-.pet.happy .eye ellipse { ry: 5px; } /* a unit is required in CSS; same 10px-tall squint */
+.pet.happy .armR { animation: wave 0.3s ease-in-out 4; }
+.pet.happy .armL { animation: waveL 0.3s ease-in-out 4; }
+.pet.happy .eye { opacity: 0; animation: none; }
+.pet.happy .lid { opacity: 1; }
+.pet.happy .smile { opacity: 0; }
+.pet.happy .grin { opacity: 1; }
+.pet.happy .cheek { opacity: 0.85; }
+.pet.happy .tail { animation: wag 0.3s ease-in-out infinite; }
 
-/* ---------- alert: ringing a reminder bell ---------- */
+/* ---------- alert: ringing a reminder bell (ears up, "o" mouth) ---------- */
 .pet.alert .body { animation: hop 0.7s ease-out infinite; }
 .pet.alert .shadow { animation: shadowHop 0.7s ease-out infinite; }
-.pet.alert .armL { animation: wave 0.35s ease-in-out infinite; }
-.pet.alert .armR { transform: rotate(-120deg); animation: hold 0.18s ease-in-out infinite alternate; }
+.pet.alert .armL { animation: waveL 0.35s ease-in-out infinite; }
+.pet.alert .armR { transform: rotate(-135deg); animation: hold 0.18s ease-in-out infinite alternate; }
 .pet.alert .bell { opacity: 1; animation: ring 0.18s ease-in-out infinite alternate; }
 .pet.alert .rings { opacity: 1; animation: ringFade 0.36s ease-out infinite; }
 .pet.alert .exclaim { opacity: 1; animation: popWobble 0.7s ease-out infinite; }
 .pet.alert .spark-glow { opacity: 1; animation: pulse 0.4s ease-in-out infinite alternate; }
+.pet.alert .earL { transform: rotate(8deg); animation: none; }
+.pet.alert .earR { transform: rotate(-8deg); animation: none; }
+.pet.alert .tail { animation: wag 0.35s ease-in-out infinite; }
 .pet.alert .smile { opacity: 0; }
 .pet.alert .oh { opacity: 1; }
-@keyframes hold { from { transform: rotate(-114deg); } to { transform: rotate(-126deg); } }
+.pet.alert .eye ellipse { rx: 3.9px; ry: 4.9px; }
+@keyframes hold { from { transform: rotate(-129deg); } to { transform: rotate(-141deg); } }
 @keyframes ring { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
 @keyframes ringFade { 0% { opacity: 1; } 100% { opacity: 0.15; } }
 @keyframes popWobble { 0% { transform: scale(0.6) rotate(-10deg); } 30% { transform: scale(1.15) rotate(8deg); } 60% { transform: scale(1) rotate(-4deg); } 100% { transform: scale(1) rotate(0); } }
 
-/* ---------- sad (error / Claude Code missing) ---------- */
+/* ---------- sad (error / Claude Code missing): frown, worried brows, ears and tail droop ---------- */
 .pet.sad .smile { opacity: 0; }
 .pet.sad .sad { opacity: 1; }
+.pet.sad .brow { opacity: 1; }
+.pet.sad .eye ellipse { ry: 2.8px; }
+.pet.sad .cheek { opacity: 0.25; }
 .pet.sad .body { animation: breathe 5s ease-in-out infinite; }
+.pet.sad .earL { transform: rotate(-24deg); animation: none; }
+.pet.sad .earR { transform: rotate(24deg); animation: none; }
+.pet.sad .tail { transform: rotate(-14deg); animation: none; }
 .pet.sad .spark { animation: none; opacity: 0.6; }
 
-/* ---------- sleeping ---------- */
+/* ---------- sleeping: closed arcs, ears relaxed, tail curled in ---------- */
 .pet.sleeping .eye { opacity: 0; animation: none; }
-.pet.sleeping .lid { opacity: 1; }
+.pet.sleeping .lid { opacity: 1; transform-box: fill-box; transform-origin: center; transform: translateY(1px) scaleY(-1); }
 .pet.sleeping .zzz { opacity: 1; }
 .pet.sleeping .zzz text { animation: float 2.4s ease-in-out infinite; }
 .pet.sleeping .zzz text:nth-child(2) { animation-delay: 1.2s; }
 .pet.sleeping .body { animation: breathe 4.5s ease-in-out infinite; }
 .pet.sleeping .eyes { transform: none !important; }
 .pet.sleeping .spark { animation: none; opacity: 0.7; }
+.pet.sleeping .earL { transform: rotate(-14deg); animation: none; }
+.pet.sleeping .earR { transform: rotate(14deg); animation: none; }
+.pet.sleeping .tail { transform: rotate(10deg); animation: none; }
 @keyframes float { 0% { opacity: 0; transform: translate(0, 4px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
 
 /* open-task badge: a tiny sticky note (click → notifier) */
@@ -191,6 +237,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pet.talking .skin { animation: breathe 1.2s ease-in-out infinite; }
 .pet.sleeping .skin { animation: breathe 4.5s ease-in-out infinite; filter: grayscale(0.4) brightness(0.9); }
 
+/* reduced motion: no looping movement; the face, ears and props still change per mood */
+@media (prefers-reduced-motion: reduce) {
+  .pet *, .skin { animation: none !important; }
+  .pet.hop .body, .pet.hop .skin { animation: hop 1ms 1 !important; } /* still ends, so JS clears the hop class */
+  .eyes { transition: none; }
+  .pet.fetching .data { opacity: 0; }
+  .pet.fetching .waves circle:nth-child(1) { transform: scale(1.6); opacity: 0.8; }
+  .pet.fetching .waves circle:nth-child(2) { transform: scale(2.4); opacity: 0.5; }
+  .pet.fetching .waves circle:nth-child(3) { transform: scale(3.2); opacity: 0.25; }
+}
 /* art: end */
 
 /* ---------- notifier: chat-bubble mini dashboard ---------- */
@@ -216,9 +272,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .n-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 8px 5px 12px; }
 .n-avatar { width: 20px; height: 20px; flex: none; }
 /* art: start */
-.n-avatar-body { fill: #4fa3ee; }
-.n-avatar-eye { fill: #14243a; }
-.n-avatar-spark { fill: #ffffff; stroke: #4fa3ee; stroke-width: 0.6; }
+.n-avatar-body { fill: #dce8f9; stroke: #1f2f4a; stroke-width: 6; stroke-linejoin: round; }
+.n-avatar-eye { fill: #1f2f4a; }
+.n-avatar-spark { fill: #2a6fdb; stroke: #1f2f4a; stroke-width: 3; stroke-linejoin: round; }
 /* art: end */
 .n-name { font-weight: 700; }
 .n-status { flex: 1; min-width: 0; color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
