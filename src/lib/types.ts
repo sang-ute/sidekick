@@ -1,7 +1,8 @@
 // Types for the data the Rust core sends to the React UI (they mirror src-tauri/src/*.rs).
 
-export type TaskSource = "me" | "gmail" | "github" | "youtube" | "calendar" | "other";
-export const TASK_SOURCES: TaskSource[] = ["me", "gmail", "github", "youtube", "calendar", "other"];
+/** The app a task came from: a built-in one, or any other app id such as an MCP server's name. */
+export type BuiltInApp = "me" | "gmail" | "github" | "youtube" | "calendar" | "other";
+export type TaskSource = BuiltInApp | (string & {});
 
 export interface Task {
   id: string;
@@ -13,6 +14,7 @@ export interface Task {
   done: boolean;
   createdAt: string;
   doneAt: string | null;
+  summary?: string; // AI summary; absent until the task's details are first opened
 }
 
 export type Repeat = "none" | "daily" | "weekly";

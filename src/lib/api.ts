@@ -23,6 +23,8 @@ export const api = {
   addTask: (title: string, due?: string) => call<{ task: Task; duplicate: boolean }>("task_add", { title, due }),
   updateTask: (id: string, patch: { done?: boolean; title?: string }) => call<Task>("task_update", { id, ...patch }),
   deleteTask: (id: string) => call<boolean>("task_delete", { id }),
+  /** The task's AI summary: the saved one, or a new one (always new with fresh). */
+  summarizeTask: (id: string, fresh = false) => call<Task>("task_summarize", { id, fresh }),
   reminders: () => call<Reminder[]>("reminders_list"),
   deleteReminder: (id: string) => call<boolean>("reminder_delete", { id }),
   /** Snooze a reminder that just fired, by its notification id. */
@@ -52,6 +54,8 @@ export const shell = {
   closePanel: () => call<void>("close_panel"),
   openSettings: () => call<void>("open_settings"),
   closeSettings: () => call<void>("close_settings"),
+  openHub: () => call<void>("open_hub"),
+  closeHub: () => call<void>("close_hub"),
   dragStart: () => call<void>("pet_drag_start"),
   dragMove: (dx: number, dy: number) => call<void>("pet_drag_move", { dx, dy }),
   dragEnd: () => call<void>("pet_drag_end"),

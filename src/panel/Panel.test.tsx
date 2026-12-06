@@ -82,12 +82,14 @@ describe("Panel: task board", () => {
     await core.send("tasks", [
       task({ id: "x", title: "Review PR", source: "github", link: "https://github.com/me/app/pull/1" }),
       task({ id: "y", title: "Odd link", link: "javascript:alert(1)" }),
+      task({ id: "z", title: "Sprint doc", source: "notion" }),
     ]);
-    expect(titles(board())).toEqual(["Review PR", "Odd link"]);
+    expect(titles(board())).toEqual(["Review PR", "Odd link", "Sprint doc"]);
     const links = board().querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("https://github.com/me/app/pull/1");
     expect(screen.getByText("🐙 GitHub")).toBeTruthy();
+    expect(screen.getByText("📓 Notion"), "a task from any app is labelled with its app").toBeTruthy();
   });
 
   it("shows sync errors in the chat log", async () => {

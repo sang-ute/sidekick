@@ -1,6 +1,6 @@
 {
   "name": "sidekick",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "A cute desktop mascot that runs on your own Claude Code",
@@ -21,6 +21,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --features test-support",
     "e2e:build": "npm run vite:build && cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol,test-support",
     "e2e": "node scripts/e2e/run.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run e2e:build && npm run e2e",
     "icon": "node scripts/make-icon.cjs && tauri icon assets/icon.png"
   },

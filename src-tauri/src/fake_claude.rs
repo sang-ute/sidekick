@@ -3,6 +3,8 @@
 //! executable started with Claude Code's arguments behaves like `claude`:
 //!
 //! - `--version`, `auth status|login|logout` and `mcp list|login` print canned answers.
+//! - `-p --output-format text` (a task summary) reads the prompt on stdin and prints
+//!   `In short: <title>.`, after checking it runs on the summary model.
 //! - `-p --input-format stream-json …` speaks Claude Code's stream-json protocol and calls
 //!   Sidekick's real MCP server (from `--mcp-config`) for tool requests, so integration and
 //!   end-to-end tests run the whole chain without a Claude login or network.
@@ -12,6 +14,7 @@
 //! | Message                     | Reply                                        |
 //! |-----------------------------|----------------------------------------------|
 //! | `add task: <title>`         | calls `add_task`, then confirms              |
+//! | `add <app> task: <title>`   | the same, from that app (e.g. `notion`)      |
 //! | `remind me in <N>s: <text>` | calls `create_reminder`, due in N seconds    |
 //! | `session?`                  | says which session it is and if it resumed   |
 //! | `deny please`               | a result that lists a denied tool            |
@@ -61,10 +64,30 @@ pub fn run(args: &[String]) -> i32 {
             print!("{MCP_LIST}");
             0
         }
+        _ if a.contains(&"-p") && flag(&a, "--output-format") == Some("text") => summary(&a),
         _ if a.contains(&"-p") => stream(&a),
         _ => {
             eprintln!("fake claude: unsupported arguments {a:?}");
             2
+        }
+    }
+}
+
+fn summary(a: &[&str]) -> i32 {
+    if flag(a, "--model") != Some(crate::claude::SUMMARY_MODEL) {
+        eprintln!("fake claude: summaries must run on the summary model");
+        return 2;
+    }
+    let mut prompt = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt);
+    match prompt.lines().find_map(|l| l.strip_prefix("Title: ")) {
+        Some(title) => {
+            println!("In short: {title}.");
+            0
+        }
+        None => {
+            eprintln!("fake claude: no task in the summary prompt");
+            1
         }
     }
 }
@@ -115,10 +138,12 @@ fn stream(a: &[&str]) -> i32 {
 }
 
 fn respond(out: &Out, mcp: &mut McpClient, t: &str, resumed: bool) -> Option<i32> {
-    if let Some(title) = t.strip_prefix("add task: ") {
+    let from_app = t.strip_prefix("add ").and_then(|r| r.split_once(" task: ")).filter(|(app, _)| !app.contains(' '));
+    let add = t.strip_prefix("add task: ").map(|title| ("other", title)).or(from_app);
+    if let Some((app, title)) = add {
         out.tool("mcp__sidekick__add_task");
         // Like a sync, not like the user's own note: the app announces it in the notifier.
-        match mcp.call("add_task", json!({ "title": title, "source": "other" })) {
+        match mcp.call("add_task", json!({ "title": title, "source": app })) {
             Ok(_) => out.reply(&format!("Pinned **{title}** to your board.")),
             Err(e) => out.result(&format!("add_task failed: {e}"), true, &[]),
         }

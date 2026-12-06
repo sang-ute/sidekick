@@ -23,6 +23,15 @@ describe("Mascot", () => {
     expect(badge.hidden).toBe(false);
   });
 
+  it("counts open tasks per app, and its task chip opens the task hub", async () => {
+    const { core, user } = await open({
+      tasks: [task({ id: "a", source: "github" }), task({ id: "b", source: "notion" }), task({ id: "c", source: "github" }), task({ id: "d", source: "gmail", done: true })],
+    });
+    const chip = await within(card()).findByTitle("Open the task hub: 2 GitHub, 1 Notion");
+    await user.click(chip);
+    expect(core.called("open_hub")).toHaveLength(1);
+  });
+
   it("opens the chat on click, and the menu on right-click", async () => {
     const { core } = await open();
     fireEvent.pointerDown(pet(), { button: 0, screenX: 100, screenY: 100, pointerId: 1 });

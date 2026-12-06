@@ -81,6 +81,13 @@ pub fn system_prompt(cfg: &Config) -> String {
     if on.youtube {
         sync.push("- youtube_latest: add one task per new video worth watching (source youtube, with link).".into());
     }
+    if !cfg.mcp_servers.is_empty() {
+        sync.push(format!(
+            "- The user's own MCP servers ({}): if one has an inbox, mentions, assigned issues or to-dos, add a task for each item that needs them (source = that server's name, with link).",
+            cfg.mcp_servers.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    sync.push("- Any other connected app (a claude.ai connector such as Notion or Slack): the same, with source = the app's name.".into());
     sync.push("- Finish with a 2-4 line summary: what's new and the most important thing to do first.".into());
     let lang = if cfg.language.is_empty() {
         "Reply in the language the user writes in.".to_string()
@@ -125,18 +132,62 @@ struct Inner {
 }
 
 /// Arguments for a long-lived `claude -p` session with these settings.
-fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<String> {
+/// Built-in tools the mascot never gets: no shell, no file access, no scheduled or background
+/// agents. Denied by name, because `--tools` (the obvious allowlist) also hides the claude.ai
+/// connectors, and deny rules win over any allow rule in the user's own Claude Code settings.
+const DENIED_BUILT_INS: [&str; 17] = [
+    "Bash",
+    "PowerShell",
+    "Edit",
+    "Write",
+    "NotebookEdit",
+    "Read",
+    "Glob",
+    "Grep",
+    "Task",
+    "CronCreate",
+    "RemoteTrigger",
+    "ScheduleWakeup",
+    "Monitor",
+    "EnterWorktree",
+    "SendMessage",
+    "PushNotification",
+    "Skill",
+];
+
+/// The tool and permission flags both the chat and the summaries use: Sidekick's own tools,
+/// the switched-on connectors and the tools the user approved, and nothing else. In
+/// `dontAsk` mode any other tool is refused instead of asked about.
+fn tool_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
     let on = &cfg.integrations;
     // claude.ai connectors only work once connected on claude.ai. The system prompt
     // forbids sending/deleting anything unless the user asks in the chat.
     let connectors = [(on.gmail, "mcp__claude_ai_Gmail"), (on.calendar, "mcp__claude_ai_Google_Calendar")];
+    let web = ["WebSearch", "WebFetch"];
     let mut allowed: Vec<String> = vec!["mcp__sidekick".into()];
     if on.web {
-        allowed.extend(["WebSearch".into(), "WebFetch".into()]);
+        allowed.extend(web.map(String::from));
     }
     allowed.extend(connectors.iter().filter(|c| c.0).map(|c| c.1.to_string()));
     allowed.extend(cfg.extra_allowed_tools.iter().cloned());
-    let blocked: Vec<&str> = connectors.iter().filter(|c| !c.0).map(|c| c.1).collect();
+    let mut denied: Vec<&str> = DENIED_BUILT_INS.to_vec();
+    if !on.web {
+        denied.extend(web);
+    }
+    denied.extend(connectors.iter().filter(|c| !c.0).map(|c| c.1));
+    vec![
+        "--mcp-config".into(),
+        mcp_file.to_string_lossy().to_string(),
+        "--permission-mode".into(),
+        "dontAsk".into(),
+        "--allowedTools".into(),
+        allowed.join(","),
+        "--disallowedTools".into(),
+        denied.join(","),
+    ]
+}
+
+fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -151,14 +202,8 @@ fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<S
     .map(|s| s.to_string())
     .collect();
     args.push(system_prompt(cfg));
-    args.extend(["--mcp-config".into(), mcp_file.to_string_lossy().to_string()]);
-    // never shell or file editing from the mascot
-    args.extend(["--tools".into(), if on.web { "WebSearch,WebFetch".into() } else { String::new() }]);
-    args.extend(["--allowedTools".into(), allowed.join(",")]);
+    args.extend(tool_args(cfg, mcp_file));
     args.extend(["--effort".into(), cfg.effort.clone()]);
-    if !blocked.is_empty() {
-        args.extend(["--disallowedTools".into(), blocked.join(",")]);
-    }
     if let Some(m) = &cfg.model {
         args.extend(["--model".into(), m.clone()]);
     }
@@ -166,6 +211,62 @@ fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<S
         args.extend(["--resume".into(), id.to_string()]);
     }
     args
+}
+
+/// The model task summaries run on: small and quick, apart from the chat's model.
+pub const SUMMARY_MODEL: &str = "haiku";
+
+/// Flags for a one-off task summary. The prompt goes on stdin; the answer is plain text.
+fn summary_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
+    let mut args: Vec<String> = ["-p", "--output-format", "text", "--model", SUMMARY_MODEL, "--max-turns", "6"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    args.extend(tool_args(cfg, mcp_file));
+    args
+}
+
+/// A summary as the hub shows it: the "Sources:" list web tools make Claude add is dropped,
+/// since the task already links to its source.
+pub fn clean_summary(text: &str) -> String {
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let end = lines.iter().rposition(|l| l.trim().eq_ignore_ascii_case("sources:")).unwrap_or(lines.len());
+    lines[..end]
+        .join(
+            "
+",
+        )
+        .trim()
+        .to_string()
+}
+
+/// What a summary is asked from: the task, the user's language, and read-only rules.
+pub fn summary_prompt(cfg: &Config, task: &crate::store::Task) -> String {
+    let lang = if cfg.language.is_empty() { "the language of the task".to_string() } else { cfg.language.clone() };
+    let mut lines = vec![
+        "Summarize this to-do for the person who owns it, like a search engine's AI overview.".to_string(),
+        "If there is a link and a tool can read it (a connector for the app, or web page reading), open it first."
+            .into(),
+        "Reply with 2 to 4 short plain-text sentences: what it is, why it matters, and the next step. No preamble, no markdown.".into(),
+        format!("Write in {lang}."),
+        "Read only: never send, change, archive or delete anything.".into(),
+        String::new(),
+        format!("App: {}", task.source),
+        format!("Title: {}", task.title),
+    ];
+    if !task.notes.is_empty() {
+        lines.push(format!("Notes: {}", task.notes));
+    }
+    if !task.link.is_empty() {
+        lines.push(format!("Link: {}", task.link));
+    }
+    if let Some(due) = &task.due {
+        lines.push(format!("Due: {due}"));
+    }
+    lines.join(
+        "
+",
+    )
 }
 
 pub struct ClaudeSession {
@@ -208,6 +309,37 @@ impl ClaudeSession {
             }),
             events,
         })
+    }
+
+    /// One task summary from a separate, short-lived Claude Code run, so the chat is untouched.
+    pub async fn summarize(&self, prompt: &str) -> Result<String, String> {
+        use tokio::io::AsyncWriteExt;
+        let path = self.claude_path.clone().ok_or("Claude Code isn't installed (couldn't find `claude`).")?;
+        let cfg = self.inner.lock().unwrap().config.clone();
+        if !self.mcp_file.exists() {
+            // The chat writes this file when it starts; write it here only if it never has.
+            self.write_mcp_config(&cfg).map_err(|e| e.to_string())?;
+        }
+        let mut cmd = proc::command(&path);
+        cmd.args(summary_args(&cfg, &self.mcp_file))
+            .current_dir(&self.work_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("Couldn't start Claude Code: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(prompt.as_bytes()).await.map_err(|e| e.to_string())?;
+        }
+        let out = tokio::time::timeout(std::time::Duration::from_secs(90), child.wait_with_output())
+            .await
+            .map_err(|_| "The summary took too long".to_string())?
+            .map_err(|e| e.to_string())?;
+        let text = clean_summary(&String::from_utf8_lossy(&out.stdout));
+        if !out.status.success() || text.is_empty() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect::<String>();
+            return Err(if err.is_empty() { "Claude Code gave no summary".into() } else { err });
+        }
+        Ok(text)
     }
 
     /// The Claude Code session to resume (saved so a restart continues the conversation).
@@ -548,7 +680,33 @@ mod tests {
         assert!(p.contains("Always reply in Vietnamese."));
         assert!(p.contains("one to three short lines"));
         assert!(p.contains("The user's own MCP servers: fs."));
+        assert!(p.contains("The user's own MCP servers (fs): if one has an inbox"), "sync covers custom servers");
+        assert!(p.contains("source = that server's name"));
         assert!(p.contains("create_reminder") && p.contains("add_task"), "reminders and tasks are always available");
+    }
+
+    #[test]
+    fn summaries_drop_the_sources_list() {
+        let real = "This is PR #13, a 2.0 release.
+Next, review it.
+
+Sources:
+- https://github.com/sang-ute/sidekick/pull/13
+";
+        assert_eq!(
+            clean_summary(real),
+            "This is PR #13, a 2.0 release.
+Next, review it."
+        );
+        assert_eq!(clean_summary("  Just this.  "), "Just this.");
+        assert_eq!(
+            clean_summary(
+                "Sources:
+- x"
+            ),
+            "",
+            "nothing but sources is no summary"
+        );
     }
 
     #[test]
@@ -568,14 +726,23 @@ mod tests {
         assert_eq!(&a[..2], ["-p", "--input-format"]);
         assert_eq!(value_of(&a, "--output-format"), Some("stream-json"));
         assert_eq!(value_of(&a, "--mcp-config"), Some(r"C:\data\mcp.json"));
-        assert_eq!(value_of(&a, "--tools"), Some("WebSearch,WebFetch"), "only web tools: no shell, no file edits");
+        assert!(
+            !a.iter().any(|x| x == "--tools"),
+            "--tools would also hide the claude.ai connectors (Gmail, Calendar)"
+        );
+        assert_eq!(value_of(&a, "--permission-mode"), Some("dontAsk"), "anything not allowed is refused, never asked");
+        let denied = value_of(&a, "--disallowedTools").unwrap();
+        for tool in ["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Read", "Glob", "Grep"] {
+            assert!(denied.split(',').any(|d| d == tool), "{tool} is denied: no shell, no file access");
+        }
+        assert!(!denied.contains("WebFetch") && !denied.contains("mcp__claude_ai"), "web and connectors on");
         assert_eq!(
             value_of(&a, "--allowedTools"),
             Some("mcp__sidekick,WebSearch,WebFetch,mcp__claude_ai_Gmail,mcp__claude_ai_Google_Calendar")
         );
         assert_eq!(value_of(&a, "--effort"), Some("low"));
         assert!(value_of(&a, "--append-system-prompt").unwrap().starts_with("You are Sidekick"));
-        for absent in ["--disallowedTools", "--model", "--resume"] {
+        for absent in ["--model", "--resume"] {
             assert!(!a.iter().any(|x| x == absent), "{absent} should not be passed");
         }
 
@@ -586,9 +753,11 @@ mod tests {
         cfg.effort = "high".into();
         cfg.extra_allowed_tools = vec!["mcp__fs__read".into()];
         let a = claude_args(&cfg, mcp, Some("abc-123"));
-        assert_eq!(value_of(&a, "--tools"), Some(""), "no built-in tools at all with web off");
         assert_eq!(value_of(&a, "--allowedTools"), Some("mcp__sidekick,mcp__claude_ai_Google_Calendar,mcp__fs__read"));
-        assert_eq!(value_of(&a, "--disallowedTools"), Some("mcp__claude_ai_Gmail"));
+        let denied: Vec<&str> = value_of(&a, "--disallowedTools").unwrap().split(',').collect();
+        for tool in ["WebSearch", "WebFetch", "mcp__claude_ai_Gmail", "Bash"] {
+            assert!(denied.contains(&tool), "{tool} is denied with web and Gmail off");
+        }
         assert_eq!(value_of(&a, "--model"), Some("claude-haiku-5-5"));
         assert_eq!(value_of(&a, "--effort"), Some("high"));
         assert_eq!(value_of(&a, "--resume"), Some("abc-123"));

@@ -1,6 +1,7 @@
 // The chat window that opens beside the mascot: task board, chat, reminders.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, shell } from "../lib/api";
+import { appInfo } from "../lib/apps";
 import { applyTheme, fmt } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
 import { Markdown } from "../lib/markdown";
@@ -99,7 +100,10 @@ function statusLabel(s: Status): string {
 }
 
 // ---------- task board ----------
-const SOURCE_LABEL: Record<string, string> = { me: "✏️ you", gmail: "✉️ Gmail", github: "🐙 GitHub", youtube: "▶️ YouTube", calendar: "📅 Calendar", other: "📎" };
+const appLabel = (source: string) => {
+  const a = appInfo(source);
+  return a.id === "me" ? "✏️ you" : `${a.icon} ${a.label}`;
+};
 
 function Note({ t, onError }: { t: Task; onError: (e: unknown) => void }) {
   const overdue = !!t.due && !t.done && new Date(t.due) < new Date();
@@ -115,7 +119,7 @@ function Note({ t, onError }: { t: Task; onError: (e: unknown) => void }) {
         <div className="title">{t.title}</div>
         {t.notes && <div className="notes-line">{t.notes}</div>}
         <div className="meta">
-          <span>{SOURCE_LABEL[t.source] || t.source}</span>
+          <span>{appLabel(t.source)}</span>
           {t.due && <span className={overdue ? "overdue" : undefined}>due {fmt(t.due)}</span>}
           {t.link && /^https?:\/\//.test(t.link) && (
             <a href={t.link} target="_blank" rel="noopener noreferrer">open ↗</a>
@@ -255,6 +259,7 @@ export function Panel() {
           </div>
         </div>
         <div className="actions">
+          <button title="Open the task hub" aria-label="Open the task hub" onClick={() => shell.openHub()}>⤢</button>
           <button title="Reminders" aria-label="Reminders" onClick={() => showView(view === "rem" ? lastTab.current : "rem")}>⏰</button>
           <button title="Settings" aria-label="Settings" onClick={() => shell.openSettings()}>⚙</button>
           <button title="New chat" aria-label="New chat" onClick={() => api.reset().catch(showErr)}>＋</button>
@@ -280,7 +285,7 @@ export function Panel() {
               <span className="muted">optional</span>
             </label>
           </form>
-          <button className="sync" title="Check GitHub, Gmail and YouTube for new to-dos" disabled={chat.busy || syncing} onClick={sync}>🔄 Sync</button>
+          <button className="sync" title="Check your apps for new to-dos" disabled={chat.busy || syncing} onClick={sync}>🔄 Sync</button>
         </div>
         <input type="search" className="task-search" placeholder="Search tasks…" aria-label="Search tasks" hidden={tasks.length === 0} value={search} onChange={(e) => setSearch(e.target.value)} />
         <ul className="notes">{shownOpen.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>

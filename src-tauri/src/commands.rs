@@ -47,6 +47,10 @@ pub fn task_update(core: C, id: String, done: Option<bool>, title: Option<String
     core.update_task(&id, done, title)
 }
 #[tauri::command]
+pub async fn task_summarize(core: C<'_>, id: String, fresh: Option<bool>) -> Result<Task, String> {
+    core.summarize_task(&id, fresh.unwrap_or(false)).await
+}
+#[tauri::command]
 pub fn task_delete(core: C, id: String) -> bool {
     core.remove_task(&id)
 }
@@ -153,7 +157,15 @@ pub async fn open_settings(app: AppHandle) {
 }
 #[tauri::command]
 pub async fn close_settings(app: AppHandle) {
-    shell::close_settings(&app)
+    shell::close_window(&app, "settings")
+}
+#[tauri::command]
+pub async fn open_hub(app: AppHandle) {
+    shell::open_hub(&app)
+}
+#[tauri::command]
+pub async fn close_hub(app: AppHandle) {
+    shell::close_window(&app, "hub")
 }
 #[tauri::command]
 pub async fn pet_drag_start(app: AppHandle) {

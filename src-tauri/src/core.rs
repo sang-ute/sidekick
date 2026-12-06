@@ -282,8 +282,9 @@ impl Core {
     }
 
     fn sync_prompt(&self) -> String {
-        let on = self.config().integrations;
-        let parts: Vec<&str> = [
+        let cfg = self.config();
+        let on = cfg.integrations;
+        let mut parts: Vec<String> = [
             (on.github, "my GitHub inbox"),
             (on.gmail, "my Gmail if it's connected"),
             (on.calendar, "my Google Calendar if it's connected"),
@@ -291,8 +292,9 @@ impl Core {
         ]
         .iter()
         .filter(|p| p.0)
-        .map(|p| p.1)
+        .map(|p| p.1.to_string())
         .collect();
+        parts.extend(cfg.mcp_servers.keys().map(|k| format!("my {k}")));
         let what = if parts.is_empty() { "my task board".to_string() } else { parts.join(", ") };
         format!("Sync now: check {what}. Put what I need to act on onto the task board (skip anything already there), then give me a short summary.")
     }
@@ -460,6 +462,18 @@ impl Core {
         let t = store::update_task(&self.dir, id, done, title.as_deref());
         self.push_tasks();
         t.ok_or_else(|| "no such task".into())
+    }
+    /// The task's AI summary: the saved one, or a new one from a short Claude Code run.
+    pub async fn summarize_task(&self, id: &str, fresh: bool) -> Result<Task, String> {
+        let task = store::load_tasks(&self.dir).into_iter().find(|t| t.id == id).ok_or("no such task")?;
+        if !fresh && !task.summary.is_empty() {
+            return Ok(task);
+        }
+        let prompt = crate::claude::summary_prompt(&self.config(), &task);
+        let summary = self.claude.summarize(&prompt).await?;
+        let t = store::set_summary(&self.dir, id, &summary).ok_or("no such task")?;
+        self.push_tasks();
+        Ok(t)
     }
     pub fn remove_task(&self, id: &str) -> bool {
         let r = store::remove_task(&self.dir, id);
