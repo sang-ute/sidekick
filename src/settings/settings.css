@@ -298,6 +298,12 @@ textarea.input { resize: vertical; width: 100%; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 .check small { color: var(--muted); font-weight: 400; }
+.add-mode { margin-bottom: 12px; }
+.found { list-style: none; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; }
+.found li { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-top: 1px solid var(--line); }
+.found li:first-child { border-top: 0; }
+.found .name { font-weight: 600; }
+.found .desc { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 
 /* ---------- chips ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }

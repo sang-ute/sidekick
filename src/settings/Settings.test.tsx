@@ -135,6 +135,83 @@ describe("Settings", () => {
     });
   });
 
+  describe("pasting a JSON config", () => {
+    async function pasteBox(over: Partial<Config> = {}) {
+      const s = await open(over);
+      await s.user.click(screen.getByRole("tab", { name: /Connections/ }));
+      await s.user.click(screen.getByText("＋ Add server"));
+      await s.user.click(screen.getByRole("radio", { name: "Paste JSON" }));
+      const form = screen.getByRole("textbox", { name: /^JSON/ }).closest("form")!;
+      const paste = async (text: string) => {
+        await s.user.clear(within(form).getByRole("textbox", { name: /^JSON/ }));
+        await s.user.click(within(form).getByRole("textbox", { name: /^JSON/ }));
+        await s.user.paste(text);
+      };
+      return { ...s, form, paste };
+    }
+
+    it("adds every server in the snippet in one save", async () => {
+      const { core, user, form, paste, config: saved } = await pasteBox({ extraAllowedTools: ["WebSearch"] });
+      await paste(JSON.stringify({
+        mcpServers: {
+          notion: { command: "npx", args: ["-y", "@notionhq/notion-mcp-server"], env: { NOTION_TOKEN: "ntn_1" } },
+          linear: { type: "sse", url: "https://mcp.linear.app/sse" },
+        },
+      }, null, 2));
+      const found = within(form).getByRole("list", { name: "Servers to add" });
+      expect(within(found).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        "notionstdionpx -y @notionhq/notion-mcp-server",
+        "linearHTTPhttps://mcp.linear.app/sse",
+      ]);
+      await user.click(within(form).getByRole("checkbox", { name: /Auto-approve/ }));
+      await user.click(within(form).getByRole("button", { name: "Add 2 servers" }));
+
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
+      expect(core.called("settings_patch")[0].args).toEqual({
+        patch: {
+          mcpServers: {
+            notion: { type: "stdio", command: "npx", args: ["-y", "@notionhq/notion-mcp-server"], env: { NOTION_TOKEN: "ntn_1" } },
+            linear: { type: "http", url: "https://mcp.linear.app/sse", headers: {} },
+          },
+          extraAllowedTools: ["WebSearch", "mcp__notion", "mcp__linear"],
+        },
+      });
+      await waitFor(() => expect(toast().textContent).toBe("Added 2 servers. Claude Code is restarting to load them."));
+      expect(Object.keys(saved().mcpServers)).toEqual(["notion", "linear"]);
+    });
+
+    it("says what is wrong and adds nothing", async () => {
+      const { core, form, paste } = await pasteBox({ mcpServers: { notion: { type: "stdio", command: "npx", args: [], env: {} } } });
+      const add = () => within(form).getByRole("button", { name: /^Add/ });
+
+      await paste('{"mcpServers": {"github": ');
+      expect(within(form).getByText(/^That isn't valid JSON/)).toBeTruthy();
+      expect(add()).toHaveProperty("disabled", true);
+
+      await paste('{"github": {"args": ["x"]}}');
+      expect(within(form).getByText('"github" needs a "command" (to start it) or a "url" (to connect to it).')).toBeTruthy();
+
+      await paste('{"Notion": {"command": "npx"}}');
+      expect(within(form).getByText('A server named "Notion" already exists.')).toBeTruthy();
+      expect(add()).toHaveProperty("disabled", true);
+      expect(core.called("settings_patch")).toHaveLength(0);
+    });
+
+    it("asks for a name when the snippet is a single server", async () => {
+      const { core, user, form, paste } = await pasteBox();
+      expect(within(form).queryByRole("textbox", { name: /^Name/ })).toBeNull();
+      await paste('{"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer abc"}}');
+      expect(within(form).getByText("Give the server a name.")).toBeTruthy();
+      await user.type(within(form).getByRole("textbox", { name: /^Name/ }), "example");
+      expect(within(form).queryByText("Give the server a name.")).toBeNull();
+      await user.click(within(form).getByRole("button", { name: "Add server" }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
+      expect(core.called("settings_patch")[0].args).toEqual({
+        patch: { mcpServers: { example: { type: "http", url: "https://example.com/mcp", headers: { Authorization: "Bearer abc" } } } },
+      });
+    });
+  });
+
   it("flushes a pending text change and closes on Esc", async () => {
     const { core, user } = await open();
     await user.click(screen.getByRole("tab", { name: /AI & account/ }));
