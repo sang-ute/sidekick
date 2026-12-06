@@ -2,6 +2,7 @@
 // Code is doing; the Rust shell handles dragging, click-through and opening windows.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { api, shell } from "../lib/api";
+import { appInfo } from "../lib/apps";
 import { ago, applyTheme, until } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
 import type { Config, Reminder, SidekickNotification, Task } from "../lib/types";
@@ -287,7 +288,15 @@ export function Mascot() {
   };
 
   // ---------- derived ----------
-  const openCount = tasks.filter((t) => !t.done).length;
+  const openTasks = tasks.filter((t) => !t.done);
+  const openCount = openTasks.length;
+  // "2 GitHub, 1 Gmail": the open tasks per app, biggest first.
+  const byApp = new Map<string, number>();
+  for (const t of openTasks) byApp.set(appInfo(t.source).label, (byApp.get(appInfo(t.source).label) ?? 0) + 1);
+  const perApp = [...byApp]
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([label, n]) => `${n} ${label}`)
+    .join(", ");
   const nextReminder = reminders.map((x) => x.dueAt).filter((d) => new Date(d).getTime() > Date.now() - 60_000).toSorted()[0];
   const lastSync = notifications.find((n) => n.kind === "sync");
   const petClass = ["pet", mood, hop && "hop", dragging && "dragging", skin && "has-skin"].filter(Boolean).join(" ");
@@ -336,7 +345,7 @@ export function Mascot() {
         <p className="n-line" hidden={lineHidden}>{line}</p>
 
         <div className="n-stats">
-          <button className="chip" type="button" title="Open tasks" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>
+          <button className="chip" type="button" title={perApp ? `Open the task hub: ${perApp}` : "Open the task hub"} onClick={() => { ctl.hideNotifier(); void shell.openHub(); }}>
             📌 <b>{openCount}</b> <span>{openCount === 1 ? "task" : "tasks"}</span>
           </button>
           <span className="chip" title="Next reminder">⏰ <b>{nextReminder ? until(nextReminder) : "none"}</b></span>
