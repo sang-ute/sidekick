@@ -78,6 +78,8 @@ The chat window opens on **📌 Tasks**, a sticky-note board of things you need 
 A roomy window for everything on your plate. Open it from the tray, the mascot's menu, the ⤢ button
 in the chat window or the task chip in the notifier.
 
+![The task hub: apps with counts, the task list, and a pull request with its AI summary](docs/screenshots/hub-light.png)
+
 - **Grouped by app.** The sidebar lists every app your tasks come from, with counts: Gmail, GitHub,
   YouTube, Calendar, your own tasks, and every MCP server or connector you add (a Notion task stays
   under Notion). A new MCP server shows up there right away, before it has any tasks.
@@ -86,6 +88,8 @@ in the chat window or the task chip in the notifier.
   a separate quick Claude Code run on Haiku, with the same read-only access as the chat, so it can open
   the email or issue behind the task. The summary is saved on the task; **Summarize again** refreshes it.
 - Search, tick off and remove tasks from the hub, too.
+
+<p><img src="docs/screenshots/hub-dark.png" width="640" alt="The task hub in dark mode"></p>
 
 ## Connections
 
@@ -147,6 +151,7 @@ npm run build      # release build + installer → src-tauri/target/release/bund
 npm run check      # everything CI runs: lint, types, unit, integration and end-to-end tests
 npm run format     # format the Rust code (rustfmt)
 npm run icon       # redraw the app icon and regenerate the Windows icons
+npm run screenshots  # retake the task hub screenshots (after npm run e2e:build)
 ```
 
 ### Tests
