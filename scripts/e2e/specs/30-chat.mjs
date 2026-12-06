@@ -21,7 +21,7 @@ export default (test) => {
       const { assert, waitFor } = ctx;
       const title = `Buy oat milk (${ctx.runId})`;
       const msgs = await chat(ctx, `add task: ${title}`);
-      assert.ok(msgs.some((m) => m.kind === "note" && m.text === "📌 pinning a task…"), JSON.stringify(msgs));
+      assert.ok(msgs.some((m) => m.kind === "note" && m.text === "Pinning a task…"), JSON.stringify(msgs));
       assert.match(msgs.at(-1).text, /^Pinned/);
       const p = await openPanel(ctx);
       await p.click(TASKS_TAB);

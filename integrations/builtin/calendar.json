@@ -3,7 +3,7 @@
   "id": "calendar",
   "name": "Google Calendar",
   "description": "Upcoming events. Uses your claude.ai Calendar connector.",
-  "icon": "📅",
+  "icon": "CA",
   "color": "#1a73e8",
   "connect": { "connector": "Google Calendar" },
   "readTools": ["*"],

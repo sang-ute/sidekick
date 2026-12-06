@@ -3,7 +3,7 @@
   "id": "github",
   "name": "GitHub",
   "description": "PRs waiting for your review, assigned issues and notifications. Read-only, via the gh CLI.",
-  "icon": "🐙",
+  "icon": "GH",
   "color": "#6e40c9",
   "connect": { "sidekick": ["github_inbox"] },
   "sync": "Use github_inbox. Add a task for each PR waiting for my review and each issue assigned to me. Notifications can be stale (a failed CI run may already be fixed by a later run), so mention them as \"worth a look\", not as emergencies."

@@ -58,24 +58,24 @@ Sidekick runs on Claude Code, so it uses Claude models only.
 | | |
 |---|---|
 | ![General settings](docs/screenshots/settings-general.png) | ![AI and account settings](docs/screenshots/settings-ai.png) |
-| ![Connections settings](docs/screenshots/settings-connections.png) | ![Mascot and alerts settings](docs/screenshots/settings-mascot.png) |
+| ![Connections settings](docs/screenshots/settings-connections-dark.png) | ![Mascot and alerts settings](docs/screenshots/settings-mascot.png) |
 
 ## Task board
 
-The chat window opens on **📌 Tasks**, a sticky-note board of things you need to do.
+The chat window opens on **Tasks**, a list of things you need to do. Each task is marked with the app it came from.
 
 - Add your own, with an optional due date, tick them off, or remove them. The search box narrows the board by title and notes. Finished tasks fold away and are cleared after a week.
-- **🔄 Sync** asks Claude Code to check every switched-on integration (GitHub, Gmail, YouTube, and any you add) and pin anything that needs you,
+- **Sync** asks Claude Code to check every switched-on integration (GitHub, Gmail, YouTube, and any you add) and pin anything that needs you,
   with a link to open it. A sync also runs every day at the time set in Settings (default 08:30),
   or right after login if the PC was off at that time.
 - Claude can manage the board from chat too: *"add a task to email my professor"*, *"what's on my plate?"*.
 - The mascot carries a little sticky note with your open-task count.
 
-<p><img src="docs/screenshots/tasks-light.png" width="320" alt="Task board with sticky notes from Gmail, GitHub, YouTube and Calendar"></p>
+<p><img src="docs/screenshots/tasks-light.png" width="320" alt="Task board with tasks from Gmail, Calendar, GitHub, Notion and Linear"></p>
 
 ## Task hub
 
-A roomy window for everything on your plate. Open it from the tray, the mascot's menu, the ⤢ button
+A roomy window for everything on your plate. Open it from the tray, the mascot's menu, the expand button
 in the chat window or the task chip in the notifier.
 
 ![The task hub: apps with counts, the task list, and a pull request with its AI summary](docs/screenshots/hub-light.png)
@@ -113,7 +113,7 @@ Intercom:
   "sidekick": 1,
   "id": "intercom",
   "name": "Intercom",
-  "icon": "💬",
+  "icon": "IC",
   "connect": { "mcp": { "type": "http", "url": "https://mcp.intercom.com/mcp" } },
   "readTools": ["search", "fetch", "search_conversations", "get_conversation"],
   "sync": "Find open conversations assigned to me that are waiting on my reply."
@@ -126,6 +126,14 @@ its own sync step and its own group in the hub. The full format is in
 `integrations/catalog/` in its own pull request; a test checks every file there.
 
 Sidekick never sends, deletes or changes anything unless you ask in the chat.
+
+## Design
+
+Every window uses one look, "Paper": warm neutrals, ink text, hairline rules and a single blue, so
+the mascot is the boldest thing on screen. Colors are defined once in `src/lib/tokens.css`, each
+with its light and dark value, and symbols are line icons from `src/lib/icons.tsx`. Apps are marked
+with their letters on their color, taken from their integration manifest. `npm run lint` runs
+`scripts/check-ui.mjs`, which fails on a color written anywhere else or an emoji in the UI.
 
 ## Custom mascot
 

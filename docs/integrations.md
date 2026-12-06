@@ -17,7 +17,7 @@ Share one by sending the file.
   "id": "intercom",
   "name": "Intercom",
   "description": "Customer conversations waiting on your reply.",
-  "icon": "💬",
+  "icon": "IC",
   "color": "#1f8ded",
   "connect": { "mcp": { "type": "http", "url": "https://mcp.intercom.com/mcp" } },
   "readTools": ["search", "fetch", "search_conversations", "get_conversation", "search_contacts", "get_contact"],
@@ -40,7 +40,7 @@ integration when you click it.
 | `id` | yes | The app id: lowercase letters, digits and `-`, up to 32 characters. Tasks from this service carry it, so the hub groups them under this integration. |
 | `name` | yes | Shown in Settings, the hub and the notifier. Up to 40 characters. |
 | `description` | no | One line for Settings, and for Claude: what this integration is good for. |
-| `icon` | no | One emoji, or up to two letters. Default: the first letter of `name`. |
+| `icon` | no | Up to two letters drawn on `color`, like `IC` (an emoji also works). Default: the first letter of `name`. |
 | `color` | no | `#rrggbb`, tints the icon. Default: a color made from the id. |
 | `connect` | yes | Where the tools live. One of the shapes below. |
 | `readTools` | no | Tools Claude may use without asking, by name without a prefix. List only tools that read. `["*"]` allows every tool of the service. Anything not listed is refused. |

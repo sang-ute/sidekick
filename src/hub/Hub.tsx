@@ -2,9 +2,11 @@
 // shows the task and its AI summary.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, shell } from "../lib/api";
+import { AppBadge } from "../lib/AppBadge";
 import { type AppInfo, appId, appInfo } from "../lib/apps";
 import { applyTheme, fmt } from "../lib/dom";
 import { subscribe } from "../lib/events";
+import { Icon } from "../lib/icons";
 import { integrationsOf } from "../lib/integrations";
 import type { Config, Task } from "../lib/types";
 
@@ -14,10 +16,6 @@ const ORDER = ["me", "gmail", "github", "calendar", "youtube"];
 const rank = (a: AppInfo) => (ORDER.includes(a.id) ? ORDER.indexOf(a.id) : ORDER.length);
 
 type Summary = { state: "loading" } | { state: "error"; message: string };
-
-function AppBadge({ app }: { app: AppInfo }) {
-  return <span className="hub-badge" style={{ background: app.color }} aria-hidden="true">{app.icon}</span>;
-}
 
 export function Hub() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -83,14 +81,14 @@ export function Hub() {
   return (
     <>
       <header className="titlebar" data-tauri-drag-region="deep">
-        <div className="brand">📌 Task hub</div>
-        <button type="button" className="btn small" title="Check your apps for new to-dos" onClick={() => api.sync().catch(() => {})}>🔄 Sync</button>
-        <button className="win-close" type="button" aria-label="Close task hub" title="Close (Esc)" onClick={() => void shell.closeHub()}>✕</button>
+        <div className="brand">Task hub</div>
+        <button type="button" className="btn" title="Check your apps for new to-dos" onClick={() => api.sync().catch(() => {})}><Icon name="refresh" />Sync</button>
+        <button className="win-close" type="button" aria-label="Close task hub" title="Close (Esc)" onClick={() => void shell.closeHub()}><Icon name="close" /></button>
       </header>
       <div className="hub">
         <nav className="hub-apps" aria-label="Apps">
           <button type="button" className="hub-app" aria-pressed={app === ALL} onClick={() => setApp(ALL)}>
-            <span className="hub-badge all" aria-hidden="true">★</span>
+            <span className="badge all" aria-hidden="true"><Icon name="inbox" size={13} /></span>
             <span className="hub-app-name">All tasks</span>
             <span className="hub-count">{open.length}</span>
           </button>
@@ -126,7 +124,7 @@ export function Hub() {
 
         {selected && sel ? (
           <section className="hub-detail" aria-label="Task details">
-            <div className="hub-detail-app"><AppBadge app={sel} /> {sel.label}</div>
+            <div className="hub-detail-app"><AppBadge app={sel} />{sel.label}</div>
             <h1>{selected.title}</h1>
             <div className="hub-facts">
               <label><input type="checkbox" checked={selected.done} onChange={(e) => api.updateTask(selected.id, { done: e.target.checked }).catch(() => {})} /> Done</label>
@@ -137,11 +135,11 @@ export function Hub() {
 
             <div className="hub-summary" aria-live="polite">
               <div className="hub-summary-head">
-                <span>✨ AI summary</span>
-                {selected.summary && !pending && <button type="button" className="btn small" onClick={() => summarize(selected.id, true)}>Summarize again</button>}
+                <span>Summary</span>
+                {selected.summary && !pending && <button type="button" className="btn ghost small" onClick={() => summarize(selected.id, true)}>Summarize again</button>}
               </div>
               {pending?.state === "loading" ? (
-                <div className="hub-shimmer" aria-label="Summarizing"><span /><span /><span /></div>
+                <div className="hub-loading" aria-label="Summarizing"><span className="skel" /><span className="skel w85" /><span className="skel w60" /></div>
               ) : pending?.state === "error" ? (
                 <p className="hub-error">Couldn&apos;t summarize: {pending.message} <button type="button" className="link" onClick={() => summarize(selected.id, true)}>Try again</button></p>
               ) : (
@@ -150,7 +148,7 @@ export function Hub() {
             </div>
 
             <div className="hub-actions">
-              {/^https?:\/\//.test(selected.link) && <a className="btn" href={selected.link} target="_blank" rel="noopener noreferrer">Open in {sel.label} ↗</a>}
+              {/^https?:\/\//.test(selected.link) && <a className="btn primary" href={selected.link} target="_blank" rel="noopener noreferrer">Open in {sel.label}<Icon name="external" size={14} /></a>}
               <button type="button" className="btn danger" onClick={() => api.deleteTask(selected.id).catch(() => {})}>Remove</button>
             </div>
           </section>

@@ -3,7 +3,7 @@
   "id": "linear",
   "name": "Linear",
   "description": "Issues assigned to you, projects and cycles in your Linear workspace.",
-  "icon": "📐",
+  "icon": "L",
   "color": "#5e6ad2",
   "connect": { "mcp": { "type": "http", "url": "https://mcp.linear.app/mcp" } },
   "readTools": ["list_issues", "get_issue", "list_comments", "list_projects", "get_project", "list_teams", "get_team", "list_users", "get_user", "list_cycles", "list_issue_statuses", "list_issue_labels", "list_documents", "get_document", "get_notifications"],

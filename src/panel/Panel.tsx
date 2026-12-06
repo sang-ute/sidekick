@@ -1,7 +1,9 @@
 // The chat window that opens beside the mascot: task board, chat, reminders.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, shell } from "../lib/api";
+import { AppBadge } from "../lib/AppBadge";
 import { appInfo } from "../lib/apps";
+import { Icon } from "../lib/icons";
 import { applyTheme, fmt } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
 import { Markdown } from "../lib/markdown";
@@ -16,19 +18,19 @@ const GREETING = "Hi! I'm your sidekick, running on your Claude Code. Ask me any
 const greet = (): Chat => ({ msgs: [{ id: 0, kind: "bot", text: GREETING }], current: null, busy: false, seq: 1 });
 
 const TOOL_LABEL: Record<string, string> = {
-  mcp__sidekick__create_reminder: "⏰ setting a reminder…",
-  mcp__sidekick__list_reminders: "📋 checking reminders…",
-  mcp__sidekick__delete_reminder: "🗑 removing a reminder…",
-  mcp__sidekick__add_task: "📌 pinning a task…",
-  mcp__sidekick__list_tasks: "📋 reading the task board…",
-  mcp__sidekick__complete_task: "✅ ticking off a task…",
-  mcp__sidekick__delete_task: "🗑 removing a task…",
-  mcp__sidekick__github_inbox: "🐙 checking GitHub…",
-  mcp__sidekick__youtube_latest: "▶️ checking YouTube…",
-  mcp__sidekick__youtube_follow: "▶️ updating your channels…",
-  web_search: "🔎 searching the web…",
-  WebSearch: "🔎 searching the web…",
-  WebFetch: "🌐 reading a page…",
+  mcp__sidekick__create_reminder: "Setting a reminder…",
+  mcp__sidekick__list_reminders: "Checking reminders…",
+  mcp__sidekick__delete_reminder: "Removing a reminder…",
+  mcp__sidekick__add_task: "Pinning a task…",
+  mcp__sidekick__list_tasks: "Reading the task board…",
+  mcp__sidekick__complete_task: "Ticking off a task…",
+  mcp__sidekick__delete_task: "Removing a task…",
+  mcp__sidekick__github_inbox: "Checking GitHub…",
+  mcp__sidekick__youtube_latest: "Checking YouTube…",
+  mcp__sidekick__youtube_follow: "Updating your channels…",
+  web_search: "Searching the web…",
+  WebSearch: "Searching the web…",
+  WebFetch: "Reading a page…",
 };
 
 function add(s: Chat, kind: Kind, text = "", thinking = false): Chat {
@@ -71,7 +73,7 @@ function apply(s: Chat, type: ChatEventType, data: unknown): Chat {
     case "failure":
       return { ...add(finish(s), "error", String(data)), busy: false };
     case "reminder":
-      return add(s, "note", `⏰ ${(data as Reminder).text}`);
+      return add(s, "note", `Reminder: ${(data as Reminder).text}`);
   }
   return s;
 }
@@ -100,10 +102,6 @@ function statusLabel(s: Status): string {
 }
 
 // ---------- task board ----------
-const appLabel = (source: string) => {
-  const a = appInfo(source);
-  return a.id === "me" ? "✏️ you" : `${a.icon} ${a.label}`;
-};
 
 function Note({ t, onError }: { t: Task; onError: (e: unknown) => void }) {
   const overdue = !!t.due && !t.done && new Date(t.due) < new Date();
@@ -119,14 +117,14 @@ function Note({ t, onError }: { t: Task; onError: (e: unknown) => void }) {
         <div className="title">{t.title}</div>
         {t.notes && <div className="notes-line">{t.notes}</div>}
         <div className="meta">
-          <span>{appLabel(t.source)}</span>
+          <span className="app"><AppBadge app={appInfo(t.source)} size="sm" /><span>{appInfo(t.source).label}</span></span>
           {t.due && <span className={overdue ? "overdue" : undefined}>due {fmt(t.due)}</span>}
           {t.link && /^https?:\/\//.test(t.link) && (
-            <a href={t.link} target="_blank" rel="noopener noreferrer">open ↗</a>
+            <a href={t.link} target="_blank" rel="noopener noreferrer">Open<Icon name="external" size={11} /></a>
           )}
         </div>
       </div>
-      <button className="x" title="Remove" onClick={() => api.deleteTask(t.id).catch(onError)}>✕</button>
+      <button className="x" title="Remove" aria-label="Remove" onClick={() => api.deleteTask(t.id).catch(onError)}><Icon name="close" size={14} /></button>
     </li>
   );
 }
@@ -259,37 +257,37 @@ export function Panel() {
           </div>
         </div>
         <div className="actions">
-          <button title="Open the task hub" aria-label="Open the task hub" onClick={() => shell.openHub()}>⤢</button>
-          <button title="Reminders" aria-label="Reminders" onClick={() => showView(view === "rem" ? lastTab.current : "rem")}>⏰</button>
-          <button title="Settings" aria-label="Settings" onClick={() => shell.openSettings()}>⚙</button>
-          <button title="New chat" aria-label="New chat" onClick={() => api.reset().catch(showErr)}>＋</button>
-          <button title="Collapse (Esc)" aria-label="Collapse" onClick={() => shell.closePanel()}>—</button>
+          <button title="Open the task hub" aria-label="Open the task hub" onClick={() => shell.openHub()}><Icon name="expand" /></button>
+          <button title="Reminders" aria-label="Reminders" onClick={() => showView(view === "rem" ? lastTab.current : "rem")}><Icon name="bell" /></button>
+          <button title="Settings" aria-label="Settings" onClick={() => shell.openSettings()}><Icon name="gear" /></button>
+          <button title="New chat" aria-label="New chat" onClick={() => api.reset().catch(showErr)}><Icon name="plus" /></button>
+          <button title="Collapse (Esc)" aria-label="Collapse" onClick={() => shell.closePanel()}><Icon name="close" /></button>
         </div>
       </header>
 
       <div className="tabs" role="tablist">
         <button role="tab" className="tab" aria-selected={view === "tasks"} onClick={() => showView("tasks")}>
-          📌 Tasks <span className="count" hidden={open.length === 0}>{open.length}</span>
+          <Icon name="list" />Tasks <span className="count" hidden={open.length === 0}>{open.length}</span>
         </button>
-        <button role="tab" className="tab" aria-selected={view === "chat"} onClick={() => showView("chat")}>💬 Chat</button>
+        <button role="tab" className="tab" aria-selected={view === "chat"} onClick={() => showView("chat")}><Icon name="chat" />Chat</button>
       </div>
 
       <div className="view board" hidden={view !== "tasks"}>
         <div className="board-head">
           <form className="task-add" onSubmit={addTask}>
             <input placeholder="Add a task…" autoComplete="off" maxLength={200} value={taskInput} onChange={(e) => setTaskInput(e.target.value)} />
-            <button type="submit" className="add-btn" aria-label="Add task" title="Add task">＋</button>
+            <button type="submit" className="add-btn" aria-label="Add task" title="Add task"><Icon name="plus" /></button>
             <label className="due-row" hidden={!taskInput && !taskDue}>
               Due
               <input type="datetime-local" className="due-input" aria-label="Due date (optional)" title="Due date (optional)" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
               <span className="muted">optional</span>
             </label>
           </form>
-          <button className="sync" title="Check your apps for new to-dos" disabled={chat.busy || syncing} onClick={sync}>🔄 Sync</button>
+          <button className="sync" title="Check your apps for new to-dos" disabled={chat.busy || syncing} onClick={sync}><Icon name="refresh" />Sync</button>
         </div>
         <input type="search" className="task-search" placeholder="Search tasks…" aria-label="Search tasks" hidden={tasks.length === 0} value={search} onChange={(e) => setSearch(e.target.value)} />
         <ul className="notes">{shownOpen.map((t) => <Note key={t.id} t={t} onError={showErr} />)}</ul>
-        <p className="muted empty" hidden={open.length > 0}>All clear ✨ Press <b>Sync</b> to pull to-dos from GitHub, Gmail and YouTube, or add one above.</p>
+        <p className="muted empty" hidden={open.length > 0}>All clear. Press <b>Sync</b> to pull to-dos from GitHub, Gmail and YouTube, or add one above.</p>
         <p className="muted no-match" hidden={!query || shownOpen.length + shownDone.length > 0}>No tasks match “{search.trim()}”.</p>
         <details className="done-box" hidden={shownDone.length === 0}>
           <summary>Done ({shownDone.length})</summary>
@@ -320,7 +318,7 @@ export function Panel() {
             onChange={(e) => { setInput(e.target.value); autosize(e.target); }}
             onKeyDown={onComposerKey}
           />
-          <button type="submit" aria-label="Send" disabled={chat.busy}>➤</button>
+          <button type="submit" aria-label="Send" disabled={chat.busy}><Icon name="send" /></button>
         </form>
       </div>
 
@@ -333,12 +331,12 @@ export function Panel() {
                 {r.text}
                 <small>{fmt(r.dueAt) + (r.repeat && r.repeat !== "none" ? ` · ${r.repeat}` : "")}</small>
               </div>
-              <button title="Delete" onClick={() => api.deleteReminder(r.id).then(loadReminders).catch(showErr)}>✕</button>
+              <button title="Delete" aria-label="Delete" onClick={() => api.deleteReminder(r.id).then(loadReminders).catch(showErr)}><Icon name="close" size={14} /></button>
             </li>
           ))}
         </ul>
         <p className="muted" hidden={reminders.length > 0}>Nothing scheduled. Ask in chat: “remind me tomorrow at 9 to apply to …”.</p>
-        <button className="link" onClick={() => showView(lastTab.current)}>← Back to chat</button>
+        <button className="link back" onClick={() => showView(lastTab.current)}><Icon name="back" size={14} />Back to chat</button>
       </div>
     </section>
   );

@@ -3,7 +3,7 @@
   "id": "youtube",
   "name": "YouTube",
   "description": "New videos from channels you follow. No account needed.",
-  "icon": "▶️",
+  "icon": "YT",
   "color": "#e62117",
   "connect": { "sidekick": ["youtube_latest", "youtube_follow"] },
   "sync": "Use youtube_latest. Add one task per new video worth watching."

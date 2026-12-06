@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Screenshots of the task hub for the README, from the real app with sample data.
+// Screenshots of the hub, task board and settings for the README, from the real app with sample data.
 //
 //   npm run e2e:build      # the test build (frontend embedded, fake Claude Code)
-//   npm run screenshots    # writes docs/screenshots/hub-light.png and hub-dark.png
+//   npm run screenshots    # writes the hub, task board and Connections shots, light and dark
 //
 // Runs a test copy of the app with its own temporary data folder and WebView2 profile, so
 // an installed Sidekick and your real data are left alone. The tasks are made up; the
@@ -65,7 +65,7 @@ const proc = spawn(app, [], {
     SIDEKICK_DEVTOOLS_PORT: String(port),
     SIDEKICK_FAKE_CLAUDE: "1",
     SIDEKICK_CLAUDE_PATH: app,
-    SIDEKICK_OPEN: "hub",
+    SIDEKICK_OPEN: "hub,panel,settings",
   },
   stdio: "ignore",
   windowsHide: true,
@@ -87,6 +87,24 @@ try {
     console.log(await hub.screenshot(join(out, `hub-${theme}.png`)));
   }
   hub.close();
+
+  // The chat window's task board and the settings' Connections tab, in both themes.
+  const panel = await connect(port, /\/\/tauri\.localhost\/(index\.html)?([?#].*)?$/, 60000);
+  await waitFor(() => panel.eval(`document.querySelectorAll(".notes .note").length > 3`), { what: "the task board" });
+  const settings = await connect(port, "settings.html", 60000);
+  await waitFor(() => settings.exists("#tab-connections"), { what: "the settings window" });
+  await settings.click("#tab-connections");
+  for (const theme of ["light", "dark"]) {
+    await settings.invoke("settings_patch", { patch: { theme } });
+    await waitFor(async () => (await panel.eval(`document.documentElement.dataset.theme || ""`)) === theme, { what: `the ${theme} theme` });
+    await sleep(400);
+    for (const [win, name] of [[panel, "tasks"], [settings, "settings-connections"]]) {
+      if (EMAIL.test(await win.eval("document.body.innerText"))) throw new Error(`an email address is visible in ${name}; not saving it`);
+      console.log(await win.screenshot(join(out, `${name}-${theme}.png`)));
+    }
+  }
+  panel.close();
+  settings.close();
 } finally {
   try {
     execFileSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/T", "/F", "/PID", String(proc.pid)], { stdio: "ignore" });

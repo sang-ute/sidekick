@@ -1,0 +1,37 @@
+/* Sidekick's one theme: "Paper". Warm neutrals, ink text, hairlines, and one blue, so the
+   mascot is the boldest thing on screen. Every window imports this file. Each color is
+   written once with its light and dark value; Settings → Theme sets data-theme on <html>.
+   Colors live only here: scripts/check-ui.mjs fails on a color anywhere else. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfaf7, #1b1a18);
+  --surface: light-dark(#fffefb, #23221f);
+  --surface-2: light-dark(#f3f1ec, #2a2926);
+  --sel: light-dark(#ebe8e1, #34322e);
+  --text: light-dark(#1d1c1a, #ecebe6);
+  --muted: light-dark(#6f6b63, #a6a298);
+  --faint: light-dark(#a39e94, #7a766e);
+  --line: light-dark(#e6e2da, #34322e);
+  --line-strong: light-dark(#cfcac0, #4a4741);
+  --accent: light-dark(#2a6fdb, #7eaaf3);
+  --accent-ink: light-dark(#ffffff, #0f1724);
+  --accent-soft: light-dark(rgb(42 111 219 / 0.1), rgb(126 170 243 / 0.14));
+  --ok: light-dark(#2e7d4f, #72c795);
+  --ok-soft: light-dark(rgb(46 125 79 / 0.1), rgb(114 199 149 / 0.14));
+  --warn: light-dark(#a15c07, #e9b062);
+  --warn-soft: light-dark(rgb(161 92 7 / 0.1), rgb(233 176 98 / 0.14));
+  --err: light-dark(#b42318, #f28b80);
+  --err-soft: light-dark(rgb(180 35 24 / 0.08), rgb(242 139 128 / 0.14));
+  --toast-bg: light-dark(#1d1c1a, #ecebe6);
+  --toast-ink: light-dark(#fbfaf7, #1b1a18);
+  --on-color: #ffffff;
+  /* Shadows only lift a whole window off the desktop, never things inside it. */
+  --window-shadow: 0 1px 2px rgb(30 22 10 / 0.08), 0 12px 32px rgb(30 22 10 / 0.18);
+  --r: 6px;
+  --r-lg: 10px;
+  --font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

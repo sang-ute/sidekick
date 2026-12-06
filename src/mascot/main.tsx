@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { routeLinksToBrowser } from "../lib/dom";
 import { Mascot } from "./Mascot";
+import "../lib/tokens.css";
 import "./mascot.css";
 
 routeLinksToBrowser();
