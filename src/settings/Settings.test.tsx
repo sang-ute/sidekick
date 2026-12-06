@@ -1,10 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { config, hello, info, options, PRIVATE_EMAIL } from "../test/fixtures";
 import { fakeCore } from "../test/tauri";
 import type { Config } from "../lib/types";
+import type { Preset } from "./catalog";
+import local from "./presets/__fixtures__/local";
+import remote from "./presets/__fixtures__/remote";
 import { Settings } from "./Settings";
+
+// The app ships no presets yet, so the gallery tests put the test-only fixtures in the catalog.
+const presets = vi.hoisted(() => [] as Preset[]);
+vi.mock("./catalog", () => ({ PRESETS: presets }));
 
 /** The settings window over a fake core that stores patches like the real one. */
 async function open(over: Partial<Config> = {}, handlers: Parameters<typeof fakeCore>[0] = {}) {
@@ -209,6 +216,46 @@ describe("Settings", () => {
       expect(core.called("settings_patch")[0].args).toEqual({
         patch: { mcpServers: { example: { type: "http", url: "https://example.com/mcp", headers: { Authorization: "Bearer abc" } } } },
       });
+    });
+  });
+
+  describe("preset gallery", () => {
+    it("stays out of the way while there are no presets", async () => {
+      const { user } = await open();
+      await user.click(screen.getByRole("tab", { name: /Connections/ }));
+      expect(within(panel("connections")).queryByRole("list", { name: "Integrations" })).toBeNull();
+    });
+
+    it("fills in the form from a preset, ready to add", async () => {
+      presets.push(local, remote);
+      onTestFinished(() => { presets.length = 0; });
+      const { core, user } = await open();
+      await user.click(screen.getByRole("tab", { name: /Connections/ }));
+      const gallery = within(panel("connections")).getByRole("list", { name: "Integrations" });
+      expect(within(gallery).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(gallery).getByRole("link", { name: "Demo local docs" }).getAttribute("href")).toBe(local.docsUrl);
+
+      await user.click(within(gallery).getByRole("button", { name: /Demo local/ }));
+      const form = panel("connections").querySelector<HTMLFormElement>("form.form")!;
+      expect(form.closest("details")!.open).toBe(true);
+      expect(within(form).getByPlaceholderText<HTMLInputElement>("notion").value).toBe("demo-local");
+      expect(document.activeElement).toBe(within(form).getByPlaceholderText("notion"));
+      expect(within(form).getByPlaceholderText<HTMLInputElement>("npx").value).toBe("npx");
+      expect(within(form).getByPlaceholderText<HTMLInputElement>(/server-filesystem/).value).toBe('-y demo-mcp "C:\\My Notes"');
+      await user.type(within(form).getByPlaceholderText("API_KEY=…"), "secret");
+      await user.click(within(form).getByRole("button", { name: "Add server" }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
+      expect(core.called("settings_patch")[0].args).toEqual({
+        patch: { mcpServers: { "demo-local": { ...local.server, env: { DEMO_TOKEN: "secret" } } } },
+      });
+      await within(gallery).findByText("added");
+
+      await user.click(within(gallery).getByRole("button", { name: /Demo remote/ }));
+      expect(within(form).getByRole<HTMLInputElement>("radio", { name: "URL (HTTP)" }).checked).toBe(true);
+      expect(within(form).getByPlaceholderText<HTMLInputElement>("https://example.com/mcp").value).toBe(remote.server.url);
+      await user.click(within(form).getByRole("button", { name: "Add server" }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(2));
+      expect((core.called("settings_patch")[1].args.patch as Partial<Config>).mcpServers?.["demo-remote"]).toEqual(remote.server);
     });
   });
 

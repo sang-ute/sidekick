@@ -1,11 +1,13 @@
 // Sidekick settings window: General, AI & account, Connections, Mascot & alerts, About.
 // Every change saves right away (text fields after a short pause) and rolls back with
 // the core's message if it's rejected.
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { api, shell } from "../lib/api";
 import { applyTheme } from "../lib/dom";
 import { subscribe } from "../lib/events";
 import type { Config, Connector, Info, McpServerConfig, Options } from "../lib/types";
+import { PRESETS, type Preset } from "./catalog";
 import { keyError, nameError, parseMcpSnippet, type NamedServer } from "./mcpImport";
 
 type Tab = "general" | "ai" | "connections" | "mascot" | "about";
@@ -141,6 +143,7 @@ function parseKV(text: string, kind: "env" | "headers"): Record<string, string> 
 }
 /** The reverse of splitArgs for one argument. */
 const quoteArg = (a: string) => (a && !/[\s"']/.test(a) ? a : a.includes('"') ? `'${a}'` : `"${a}"`);
+const kvText = (map: Record<string, string>, sep: string) => Object.entries(map).map(([k, v]) => `${k}${sep}${v}`).join("\n");
 const serverSummary = (s: McpServerConfig) => (s.type === "http" ? s.url || "" : [s.command, ...(s.args || [])].map(quoteArg).join(" "));
 const PASTE_EXAMPLE = `{
   "mcpServers": {
@@ -364,6 +367,7 @@ export function Settings() {
   // ---------- custom MCP form ----------
   const [addOpen, setAddOpen] = useState(false);
   const [addMode, setAddMode] = useState<"form" | "paste">("form");
+  const nameField = useRef<HTMLInputElement>(null);
   const [mcpType, setMcpType] = useState<"stdio" | "http">("stdio");
   const [mcpName, setMcpName] = useState("");
   const [mcpCommand, setMcpCommand] = useState("");
@@ -419,6 +423,22 @@ export function Settings() {
   const importServers = async (e: FormEvent) => {
     e.preventDefault();
     if (pasted?.ok && (await saveServers(pasted.servers))) { setPasteText(""); setPasteName(""); }
+  };
+
+  const pickPreset = (p: Preset) => {
+    const s = p.server;
+    flushSync(() => {
+      setMcpName(p.id);
+      setMcpType(s.type);
+      setMcpCommand(s.type === "stdio" ? s.command : "");
+      setMcpArgs(s.type === "stdio" ? s.args.map(quoteArg).join(" ") : "");
+      setMcpUrl(s.type === "http" ? s.url : "");
+      setMcpKV(s.type === "http" ? kvText(s.headers, ": ") : kvText(s.env, "="));
+      setMcpErr("");
+      setAddMode("form");
+      setAddOpen(true);
+    });
+    nameField.current?.focus();
   };
 
   // ---------- chip editors ----------
@@ -792,6 +812,26 @@ export function Settings() {
                     })
                   )}
                 </div>
+                {PRESETS.length > 0 && (
+                  <>
+                    <p className="sub">Pick an app to fill in the form, or add any server below.</p>
+                    <ul className="presets" aria-label="Integrations">
+                      {PRESETS.map((p) => (
+                        <li key={p.id} className="preset" style={{ "--preset": p.color } as CSSProperties}>
+                          <button type="button" className="preset-pick" onClick={() => pickPreset(p)}>
+                            <span className="preset-ic" aria-hidden="true">{p.icon}</span>
+                            <span className="name">
+                              {p.label}
+                              {Object.keys(c.mcpServers || {}).some((n) => n.toLowerCase() === p.id.toLowerCase()) && <span className="tag accent">added</span>}
+                            </span>
+                            <span className="desc">{p.description}</span>
+                          </button>
+                          <a className="link" href={p.docsUrl} target="_blank" rel="noopener noreferrer" aria-label={`${p.label} docs`}>Docs ↗</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 <details className="card add" open={addOpen} onToggle={(e) => setAddOpen((e.target as HTMLDetailsElement).open)}>
                   <summary>＋ Add server</summary>
                   <div className="seg radios add-mode" role="radiogroup" aria-label="How to add it">
@@ -801,7 +841,7 @@ export function Settings() {
                   <form className="form" noValidate hidden={addMode !== "form"} onSubmit={addServer}>
                     <div className="grid2">
                       <label className="f">Name
-                        <input className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
+                        <input ref={nameField} className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
                       </label>
                       <fieldset className="f">
                         <legend>Type</legend>
