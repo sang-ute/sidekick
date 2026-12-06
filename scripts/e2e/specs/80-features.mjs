@@ -17,6 +17,23 @@ export default (test) => {
     ctx.assert.match(meta, /due /);
   });
 
+  test("the board's add box and search box keep a usable size", async (ctx) => {
+    const p = await openPanel(ctx);
+    await p.click(TASKS_TAB);
+    await ctx.waitFor(() => p.visible(".task-search"), { what: "the search box (shown once there are tasks)" });
+    const box = (sel) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })()`);
+    const title = await box(".task-add input:first-child");
+    ctx.assert.ok(title.w >= 180, `the title box is wide enough to read what you type, got ${title.w}px`);
+    const search = await box(".task-search");
+    ctx.assert.ok(search.h <= title.h + 2, `the search box is one line tall like the title box (${title.h}px), got ${search.h}px`);
+    ctx.assert.ok(!(await p.visible(".due-input")), "the due date waits until you start a task");
+    await p.type(".task-add input:first-child", "Pay rent");
+    await ctx.waitFor(() => p.visible(".due-input"), { what: "the due date field" });
+    const due = await box(".due-input");
+    ctx.assert.ok(due.w >= 170, `the due date field fits a full date and time, got ${due.w}px`);
+    await p.type(".task-add input:first-child", "");
+  });
+
   test("search narrows the board", async (ctx) => {
     const p = await openPanel(ctx);
     await p.click(TASKS_TAB);

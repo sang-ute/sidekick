@@ -273,8 +273,12 @@ export function Panel() {
         <div className="board-head">
           <form className="task-add" onSubmit={addTask}>
             <input placeholder="Add a task…" autoComplete="off" maxLength={200} value={taskInput} onChange={(e) => setTaskInput(e.target.value)} />
-            <input type="datetime-local" className="due-input" aria-label="Due date (optional)" title="Due date (optional)" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
             <button type="submit" className="add-btn" aria-label="Add task" title="Add task">＋</button>
+            <label className="due-row" hidden={!taskInput && !taskDue}>
+              Due
+              <input type="datetime-local" className="due-input" aria-label="Due date (optional)" title="Due date (optional)" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+              <span className="muted">optional</span>
+            </label>
           </form>
           <button className="sync" title="Check GitHub, Gmail and YouTube for new to-dos" disabled={chat.busy || syncing} onClick={sync}>🔄 Sync</button>
         </div>
