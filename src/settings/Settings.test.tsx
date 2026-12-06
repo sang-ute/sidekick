@@ -1,17 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { config, hello, info, options, PRIVATE_EMAIL } from "../test/fixtures";
 import { fakeCore } from "../test/tauri";
+import { CATALOG } from "../lib/integrations";
 import type { Config } from "../lib/types";
-import type { Preset } from "./catalog";
-import local from "./presets/__fixtures__/local";
-import remote from "./presets/__fixtures__/remote";
 import { Settings } from "./Settings";
-
-// The app ships no presets yet, so the gallery tests put the test-only fixtures in the catalog.
-const presets = vi.hoisted(() => [] as Preset[]);
-vi.mock("./catalog", () => ({ PRESETS: presets }));
 
 /** The settings window over a fake core that stores patches like the real one. */
 async function open(over: Partial<Config> = {}, handlers: Parameters<typeof fakeCore>[0] = {}) {
@@ -219,43 +213,67 @@ describe("Settings", () => {
     });
   });
 
-  describe("preset gallery", () => {
-    it("stays out of the way while there are no presets", async () => {
-      const { user } = await open();
-      await user.click(screen.getByRole("tab", { name: /Connections/ }));
-      expect(within(panel("connections")).queryByRole("list", { name: "Integrations" })).toBeNull();
-    });
+  describe("integrations", () => {
+    const notion = CATALOG.find((m) => m.id === "notion")!;
+    const intercom = {
+      sidekick: 1, id: "intercom", name: "Intercom", icon: "💬", description: "Customer conversations waiting on your reply.",
+      connect: { mcp: { type: "http", url: "https://mcp.intercom.com/mcp" } }, readTools: ["search"], sync: "Find open conversations.",
+    };
 
-    it("fills in the form from a preset, ready to add", async () => {
-      presets.push(local, remote);
-      onTestFinished(() => { presets.length = 0; });
+    it("adds a ready-made integration in one click", async () => {
       const { core, user } = await open();
       await user.click(screen.getByRole("tab", { name: /Connections/ }));
-      const gallery = within(panel("connections")).getByRole("list", { name: "Integrations" });
-      expect(within(gallery).getAllByRole("listitem")).toHaveLength(2);
-      expect(within(gallery).getByRole("link", { name: "Demo local docs" }).getAttribute("href")).toBe(local.docsUrl);
-
-      await user.click(within(gallery).getByRole("button", { name: /Demo local/ }));
-      const form = panel("connections").querySelector<HTMLFormElement>("form.form")!;
-      expect(form.closest("details")!.open).toBe(true);
-      expect(within(form).getByPlaceholderText<HTMLInputElement>("notion").value).toBe("demo-local");
-      expect(document.activeElement).toBe(within(form).getByPlaceholderText("notion"));
-      expect(within(form).getByPlaceholderText<HTMLInputElement>("npx").value).toBe("npx");
-      expect(within(form).getByPlaceholderText<HTMLInputElement>(/server-filesystem/).value).toBe('-y demo-mcp "C:\\My Notes"');
-      await user.type(within(form).getByPlaceholderText("API_KEY=…"), "secret");
-      await user.click(within(form).getByRole("button", { name: "Add server" }));
+      const gallery = within(panel("connections")).getByRole("list", { name: "Ready-made integrations" });
+      expect(within(gallery).getAllByRole("listitem").length).toBe(CATALOG.length);
+      expect(within(gallery).getByRole("link", { name: "Notion docs" }).getAttribute("href")).toBe(notion.docs);
+      await user.click(within(gallery).getByRole("button", { name: /Notion/ }));
       await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
-      expect(core.called("settings_patch")[0].args).toEqual({
-        patch: { mcpServers: { "demo-local": { ...local.server, env: { DEMO_TOKEN: "secret" } } } },
-      });
+      expect(core.called("settings_patch")[0].args).toEqual({ patch: { addedIntegrations: { notion } } });
       await within(gallery).findByText("added");
+      const yours = within(panel("connections")).getByRole("list", { name: "Your integrations" });
+      expect(within(yours).getByText("Notion")).toBeTruthy();
+    });
 
-      await user.click(within(gallery).getByRole("button", { name: /Demo remote/ }));
-      expect(within(form).getByRole<HTMLInputElement>("radio", { name: "URL (HTTP)" }).checked).toBe(true);
-      expect(within(form).getByPlaceholderText<HTMLInputElement>("https://example.com/mcp").value).toBe(remote.server.url);
-      await user.click(within(form).getByRole("button", { name: "Add server" }));
+    it("replaces a custom server added from a 2.0 preset", async () => {
+      const { core, user } = await open({ mcpServers: { notion: { type: "http", url: "https://mcp.notion.com/mcp", headers: {} } } });
+      await user.click(screen.getByRole("tab", { name: /Connections/ }));
+      const gallery = within(panel("connections")).getByRole("list", { name: "Ready-made integrations" });
+      await user.click(within(gallery).getByRole("button", { name: /Notion/ }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
+      expect(core.called("settings_patch")[0].args).toEqual({ patch: { addedIntegrations: { notion }, mcpServers: {} } });
+    });
+
+    it("adds a pasted manifest, switches it off and removes it", async () => {
+      const { core, user } = await open();
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      await user.click(screen.getByRole("tab", { name: /Connections/ }));
+      const add = panel("connections").querySelector<HTMLDetailsElement>("details.add")!;
+      add.open = true;
+      await user.click(within(add).getByRole("radio", { name: "Paste JSON" }));
+      fireEvent.change(within(add).getByRole("textbox", { name: /JSON/ }), { target: { value: JSON.stringify(intercom) } });
+      expect(within(add).getByRole("list", { name: "Integration to add" }).textContent).toContain("Intercom");
+      await user.click(within(add).getByRole("button", { name: "Add integration" }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(1));
+      expect(core.called("settings_patch")[0].args).toEqual({ patch: { addedIntegrations: { intercom } } });
+
+      const yours = within(panel("connections")).getByRole("list", { name: "Your integrations" });
+      await user.click(await within(yours).findByRole("checkbox", { name: "Use Intercom" }));
       await waitFor(() => expect(core.called("settings_patch")).toHaveLength(2));
-      expect((core.called("settings_patch")[1].args.patch as Partial<Config>).mcpServers?.["demo-remote"]).toEqual(remote.server);
+      expect(core.called("settings_patch")[1].args).toEqual({ patch: { integrations: { intercom: false } } });
+      await user.click(within(yours).getByRole("button", { name: "Remove" }));
+      await waitFor(() => expect(core.called("settings_patch")).toHaveLength(3));
+      expect(core.called("settings_patch")[2].args).toEqual({ patch: { addedIntegrations: {}, integrations: {} } });
+    });
+
+    it("refuses a manifest whose id is taken", async () => {
+      const { user } = await open();
+      await user.click(screen.getByRole("tab", { name: /Connections/ }));
+      const add = panel("connections").querySelector<HTMLDetailsElement>("details.add")!;
+      add.open = true;
+      await user.click(within(add).getByRole("radio", { name: "Paste JSON" }));
+      fireEvent.change(within(add).getByRole("textbox", { name: /JSON/ }), { target: { value: JSON.stringify({ ...intercom, id: "github" }) } });
+      expect(within(add).getByText(/"github" is already taken/)).toBeTruthy();
+      expect(within(add).getByRole<HTMLButtonElement>("button", { name: "Add server" }).disabled).toBe(true);
     });
   });
 

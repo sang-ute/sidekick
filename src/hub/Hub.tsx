@@ -5,6 +5,7 @@ import { api, shell } from "../lib/api";
 import { type AppInfo, appId, appInfo } from "../lib/apps";
 import { applyTheme, fmt } from "../lib/dom";
 import { subscribe } from "../lib/events";
+import { integrationsOf } from "../lib/integrations";
 import type { Config, Task } from "../lib/types";
 
 const ALL = "";
@@ -46,7 +47,8 @@ export function Hub() {
 
   const open = useMemo(() => tasks.filter((t) => !t.done), [tasks]);
   const apps = useMemo(() => {
-    const ids = new Set([...open.map((t) => appId(t.source)), ...Object.keys(config?.mcpServers ?? {}).map(appId)]);
+    const yours = config ? integrationsOf(config).filter((i) => i.origin !== "builtin" && i.on).map((i) => appId(i.id)) : [];
+    const ids = new Set([...open.map((t) => appId(t.source)), ...yours]);
     return [...ids].map(appInfo).toSorted((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
   }, [open, config]);
   const count = (id: string) => open.filter((t) => appId(t.source) === id).length;

@@ -2,12 +2,11 @@
 // Every change saves right away (text fields after a short pause) and rolls back with
 // the core's message if it's rejected.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { api, shell } from "../lib/api";
 import { applyTheme } from "../lib/dom";
 import { subscribe } from "../lib/events";
-import type { Config, Connector, Info, McpServerConfig, Options } from "../lib/types";
-import { PRESETS, type Preset } from "./catalog";
+import { BUILTIN, CATALOG, isOn, parseManifest } from "../lib/integrations";
+import type { Config, Connector, Info, Manifest, McpServerConfig, Options } from "../lib/types";
 import { keyError, nameError, parseMcpSnippet, type NamedServer } from "./mcpImport";
 
 type Tab = "general" | "ai" | "connections" | "mascot" | "about";
@@ -143,7 +142,6 @@ function parseKV(text: string, kind: "env" | "headers"): Record<string, string> 
 }
 /** The reverse of splitArgs for one argument. */
 const quoteArg = (a: string) => (a && !/[\s"']/.test(a) ? a : a.includes('"') ? `'${a}'` : `"${a}"`);
-const kvText = (map: Record<string, string>, sep: string) => Object.entries(map).map(([k, v]) => `${k}${sep}${v}`).join("\n");
 const serverSummary = (s: McpServerConfig) => (s.type === "http" ? s.url || "" : [s.command, ...(s.args || [])].map(quoteArg).join(" "));
 const PASTE_EXAMPLE = `{
   "mcpServers": {
@@ -154,13 +152,6 @@ const PASTE_EXAMPLE = `{
   }
 }`;
 
-const BUILTINS = [
-  { key: "github", icon: "🐙", name: "GitHub", desc: "PRs waiting for your review, assigned issues and notifications. Read-only, via the gh CLI." },
-  { key: "gmail", icon: "✉️", name: "Gmail", desc: "Finds mail that needs a reply. Uses your claude.ai Gmail connector." },
-  { key: "calendar", icon: "📅", name: "Google Calendar", desc: "Upcoming events. Uses your claude.ai Calendar connector." },
-  { key: "youtube", icon: "▶️", name: "YouTube", desc: "New videos from channels you follow. No account needed." },
-  { key: "web", icon: "🔎", name: "Web search & fetch", desc: "Lets Claude look things up online." },
-] as const;
 
 // ======================================================================
 export function Settings() {
@@ -321,7 +312,6 @@ export function Settings() {
     for (const c of liveConnectors || []) byName.set(c.name, { ...byName.get(c.name), ...c });
     return [...byName.values()].filter((c) => c.name !== "sidekick");
   };
-  const findConnector = (re: RegExp) => connectors().find((c) => re.test(c.name));
   const mcpLogin = (name: string) => post(() => api.mcpLogin(name), `Finish authorizing ${name.replace(/^claude\.ai /, "")} in the window that just opened.`);
 
   // ---------- sign-in polling ----------
@@ -367,7 +357,6 @@ export function Settings() {
   // ---------- custom MCP form ----------
   const [addOpen, setAddOpen] = useState(false);
   const [addMode, setAddMode] = useState<"form" | "paste">("form");
-  const nameField = useRef<HTMLInputElement>(null);
   const [mcpType, setMcpType] = useState<"stdio" | "http">("stdio");
   const [mcpName, setMcpName] = useState("");
   const [mcpCommand, setMcpCommand] = useState("");
@@ -417,29 +406,38 @@ export function Settings() {
     }
   };
 
-  const [pasteText, setPasteText] = useState("");
-  const [pasteName, setPasteName] = useState("");
-  const pasted = pasteText.trim() ? parseMcpSnippet(pasteText, { name: pasteName, taken: Object.keys(config?.mcpServers || {}) }) : null;
-  const importServers = async (e: FormEvent) => {
-    e.preventDefault();
-    if (pasted?.ok && (await saveServers(pasted.servers))) { setPasteText(""); setPasteName(""); }
+  // Both a manifest and a catalog pick end here. A custom server of the same name (a 2.0
+  // preset) is replaced by the integration in the same save.
+  const addIntegration = async (m: Manifest) => {
+    const c = configRef.current;
+    if (!c) return false;
+    const servers = Object.fromEntries(Object.entries(c.mcpServers).filter(([n]) => n.toLowerCase() !== m.id));
+    const patch: Partial<Config> = { addedIntegrations: { ...c.addedIntegrations, [m.id]: m } };
+    if (Object.keys(servers).length !== Object.keys(c.mcpServers).length) patch.mcpServers = servers;
+    if (!(await save(patch))) return false;
+    setAddOpen(false);
+    showToast(`Added ${m.name}. Claude Code is restarting to load it.`, "info");
+    return true;
+  };
+  const removeIntegration = (m: Manifest) => {
+    const c = configRef.current;
+    if (!c || !confirm(`Remove ${m.name}?`)) return;
+    const { [m.id]: _gone, ...rest } = c.addedIntegrations;
+    const { [m.id]: _switch, ...switches } = c.integrations;
+    void save({ addedIntegrations: rest, integrations: switches });
   };
 
-  const pickPreset = (p: Preset) => {
-    const s = p.server;
-    flushSync(() => {
-      setMcpName(p.id);
-      setMcpType(s.type);
-      setMcpCommand(s.type === "stdio" ? s.command : "");
-      setMcpArgs(s.type === "stdio" ? s.args.map(quoteArg).join(" ") : "");
-      setMcpUrl(s.type === "http" ? s.url : "");
-      setMcpKV(s.type === "http" ? kvText(s.headers, ": ") : kvText(s.env, "="));
-      setMcpErr("");
-      setAddMode("form");
-      setAddOpen(true);
-    });
-    nameField.current?.focus();
+  const [pasteText, setPasteText] = useState("");
+  const [pasteName, setPasteName] = useState("");
+  const taken = Object.keys(config?.mcpServers || {});
+  const manifest = pasteText.trim() ? parseManifest(pasteText, [...taken, ...Object.keys(config?.addedIntegrations || {})]) : null;
+  const pasted = pasteText.trim() && !manifest ? parseMcpSnippet(pasteText, { name: pasteName, taken }) : null;
+  const importServers = async (e: FormEvent) => {
+    e.preventDefault();
+    const done = manifest?.ok ? await addIntegration(manifest.manifest) : pasted?.ok && (await saveServers(pasted.servers));
+    if (done) { setPasteText(""); setPasteName(""); }
   };
+
 
   // ---------- chip editors ----------
   const [ytInput, setYtInput] = useState("");
@@ -712,10 +710,10 @@ export function Settings() {
               <>
                 <h2>Built-in tools</h2>
                 <div className="card list">
-                  {BUILTINS.map((b) => {
-                    const enabled = integ[b.key];
+                  {BUILTIN.map((b) => {
+                    const enabled = isOn(c, b.id);
                     let side: ReactNode = null;
-                    if (b.key === "github") {
+                    if (b.id === "github") {
                       const gh = info?.github;
                       side = !gh ? <Pill>Checking…</Pill>
                         : !gh.installed ? <><Pill kind="warn">gh not installed</Pill><a className="link" href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">Get GitHub CLI ↗</a></>
@@ -723,25 +721,26 @@ export function Settings() {
                             if (await post(() => api.githubLogin(), "Finish signing in in the terminal that just opened, then press Refresh on the AI tab.")) setTimeout(() => loadInfo(false, true), 15000);
                           }}>Sign in to GitHub</button></>
                         : <Pill kind="ok">{gh.user ? `@${gh.user}` : "Signed in"}</Pill>;
-                    } else if (b.key === "gmail" || b.key === "calendar") {
-                      const conn = findConnector(b.key === "gmail" ? /gmail/i : /calendar/i);
+                    } else if ("connector" in b.connect) {
+                      const name = b.connect.connector.toLowerCase();
+                      const conn = connectors().find((x) => x.name.toLowerCase().replace(/^claude\.ai /, "") === name);
                       side = !conn && !info && !liveConnectors ? <Pill>Checking…</Pill>
                         : !conn ? <><Pill>Not connected</Pill><button type="button" className="btn small" onClick={() => openTarget("connectors")}>Connect on claude.ai</button></>
                         : <><StatusPill status={conn.status} />{conn.status === "needs-auth" && <button type="button" className="btn small" onClick={() => mcpLogin(conn.name)}>Authorize</button>}</>;
-                    } else if (b.key === "youtube") {
+                    } else if (b.id === "youtube") {
                       const n = (c.youtubeChannels || []).length;
                       side = <Pill kind={n ? "info" : ""}>{n ? `${n} channel${n === 1 ? "" : "s"}` : "No channels yet"}</Pill>;
                     } else {
                       side = <Pill kind="info">Built in</Pill>;
                     }
                     return (
-                      <div key={b.key} className={`item${enabled ? "" : " off"}`}>
+                      <div key={b.id} className={`item${enabled ? "" : " off"}`}>
                         <div className="ic" aria-hidden="true">{b.icon}</div>
-                        <div className="main"><div className="name">{b.name}</div><div className="desc">{b.desc}</div></div>
+                        <div className="main"><div className="name">{b.name}</div><div className="desc">{b.description}</div></div>
                         <div className="side">
                           {side}
                           <Switch label={`Use ${b.name}`} title={enabled ? `Turn off ${b.name}` : `Turn on ${b.name}`} checked={enabled}
-                            onChange={(v) => save({ integrations: { ...c.integrations, [b.key]: v } })} />
+                            onChange={(v) => save({ integrations: { ...c.integrations, [b.id]: v } })} />
                         </div>
                       </div>
                     );
@@ -778,6 +777,53 @@ export function Settings() {
                   )}
                 </div>
 
+                <h2>Integrations</h2>
+                <p className="sub">Services added from a manifest: they bring their own read-only tools and what to check when syncing. <a className="link" href="https://github.com/sang-ute/sidekick/blob/master/docs/integrations.md" target="_blank" rel="noopener noreferrer">Write your own ↗</a></p>
+                <div className="card list" aria-label="Your integrations" role="list">
+                  {Object.keys(c.addedIntegrations).length === 0 ? (
+                    <div className="empty-line" role="listitem">None yet. Pick one below, or paste a manifest under Add server.</div>
+                  ) : (
+                    Object.values(c.addedIntegrations).map((m) => {
+                      const enabled = isOn(c, m.id);
+                      const live = connectors().find((x) => x.name === m.id || ("connector" in m.connect && x.name === `claude.ai ${m.connect.connector}`));
+                      return (
+                        <div key={m.id} role="listitem" className={`item${enabled ? "" : " off"}`}>
+                          <div className="ic tinted" aria-hidden="true" style={{ "--preset": m.color || "var(--accent)" } as CSSProperties}>{m.icon || m.name.charAt(0)}</div>
+                          <div className="main">
+                            <div className="name">{m.name}{!m.sync && <span className="tag">chat only</span>}</div>
+                            <div className="desc">{m.description || ("mcp" in m.connect ? serverSummary(m.connect.mcp) : `claude.ai connector: ${"connector" in m.connect ? m.connect.connector : ""}`)}</div>
+                          </div>
+                          <div className="side">
+                            {live && <StatusPill status={live.status} />}
+                            {live?.status === "needs-auth" && <button type="button" className="btn small" onClick={() => mcpLogin(live.name)}>Authorize</button>}
+                            {m.docs && <a className="link" href={m.docs} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} docs`}>Docs ↗</a>}
+                            <Switch label={`Use ${m.name}`} title={enabled ? `Turn off ${m.name}` : `Turn on ${m.name}`} checked={enabled}
+                              onChange={(v) => save({ integrations: { ...c.integrations, [m.id]: v } })} />
+                            <button type="button" className="btn small danger" onClick={() => removeIntegration(m)}>Remove</button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+                {CATALOG.length > 0 && (
+                  <ul className="presets" aria-label="Ready-made integrations">
+                    {CATALOG.map((p) => {
+                      const has = p.id in c.addedIntegrations;
+                      return (
+                        <li key={p.id} className="preset" style={{ "--preset": p.color } as CSSProperties}>
+                          <button type="button" className="preset-pick" disabled={has} onClick={() => void addIntegration(p)}>
+                            <span className="preset-ic" aria-hidden="true">{p.icon}</span>
+                            <span className="name">{p.name}{has && <span className="tag accent">added</span>}</span>
+                            <span className="desc">{p.description}</span>
+                          </button>
+                          {p.docs && <a className="link" href={p.docs} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} docs`}>Docs ↗</a>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
                 <h2>Custom MCP servers</h2>
                 <p className="sub">Extra servers that only Sidekick's Claude Code uses.</p>
                 <div className="card list">
@@ -800,6 +846,8 @@ export function Settings() {
                           </div>
                           <div className="side">
                             {live && <StatusPill status={live.status} />}
+                            <Switch label={`Use ${name}`} title={isOn(c, name) ? `Turn off ${name}` : `Turn on ${name}`} checked={isOn(c, name)}
+                              onChange={(v) => save({ integrations: { ...c.integrations, [name]: v } })} />
                             <button type="button" className="btn small danger" onClick={() => {
                               if (!confirm(`Remove the MCP server "${name}"?`)) return;
                               const next = { ...c.mcpServers };
@@ -812,26 +860,6 @@ export function Settings() {
                     })
                   )}
                 </div>
-                {PRESETS.length > 0 && (
-                  <>
-                    <p className="sub">Pick an app to fill in the form, or add any server below.</p>
-                    <ul className="presets" aria-label="Integrations">
-                      {PRESETS.map((p) => (
-                        <li key={p.id} className="preset" style={{ "--preset": p.color } as CSSProperties}>
-                          <button type="button" className="preset-pick" onClick={() => pickPreset(p)}>
-                            <span className="preset-ic" aria-hidden="true">{p.icon}</span>
-                            <span className="name">
-                              {p.label}
-                              {Object.keys(c.mcpServers || {}).some((n) => n.toLowerCase() === p.id.toLowerCase()) && <span className="tag accent">added</span>}
-                            </span>
-                            <span className="desc">{p.description}</span>
-                          </button>
-                          <a className="link" href={p.docsUrl} target="_blank" rel="noopener noreferrer" aria-label={`${p.label} docs`}>Docs ↗</a>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
                 <details className="card add" open={addOpen} onToggle={(e) => setAddOpen((e.target as HTMLDetailsElement).open)}>
                   <summary>＋ Add server</summary>
                   <div className="seg radios add-mode" role="radiogroup" aria-label="How to add it">
@@ -841,7 +869,7 @@ export function Settings() {
                   <form className="form" noValidate hidden={addMode !== "form"} onSubmit={addServer}>
                     <div className="grid2">
                       <label className="f">Name
-                        <input ref={nameField} className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
+                        <input className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
                       </label>
                       <fieldset className="f">
                         <legend>Type</legend>
@@ -872,7 +900,7 @@ export function Settings() {
                     <div className="btn-row"><button type="submit" className="btn primary">Add server</button></div>
                   </form>
                   <form className="form" noValidate hidden={addMode !== "paste"} onSubmit={importServers}>
-                    <label className="f">JSON <small>the config from the server's README, with your own keys filled in</small>
+                    <label className="f">JSON <small>an integration manifest, or the config from a server's README with your own keys filled in</small>
                       <textarea className="input mono" rows={8} spellCheck={false} placeholder={PASTE_EXAMPLE} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
                     </label>
                     {pasted?.needsName && (
@@ -881,6 +909,15 @@ export function Settings() {
                       </label>
                     )}
                     <div aria-live="polite">
+                      {manifest && !manifest.ok && <p className="field-err">{manifest.error}</p>}
+                      {manifest?.ok && (
+                        <ul className="found" aria-label="Integration to add">
+                          <li>
+                            <span className="name">{manifest.manifest.icon} {manifest.manifest.name}<span className="tag">integration</span></span>
+                            <span className="desc">{manifest.manifest.description || manifest.manifest.id}</span>
+                          </li>
+                        </ul>
+                      )}
                       {pasted && !pasted.ok && <p className="field-err">{pasted.error}</p>}
                       {pasted?.ok && (
                         <ul className="found" aria-label="Servers to add">
@@ -893,10 +930,10 @@ export function Settings() {
                         </ul>
                       )}
                     </div>
-                    <label className="check"><input type="checkbox" checked={mcpAuto} onChange={(e) => setMcpAuto(e.target.checked)} /> Auto-approve their tools <small>(Claude can use them without asking)</small></label>
+                    <label className="check" hidden={!!manifest}><input type="checkbox" checked={mcpAuto} onChange={(e) => setMcpAuto(e.target.checked)} /> Auto-approve their tools <small>(Claude can use them without asking)</small></label>
                     <div className="btn-row">
-                      <button type="submit" className="btn primary" disabled={!pasted?.ok}>
-                        {pasted?.ok && pasted.servers.length > 1 ? `Add ${pasted.servers.length} servers` : "Add server"}
+                      <button type="submit" className="btn primary" disabled={!pasted?.ok && !manifest?.ok}>
+                        {manifest?.ok ? "Add integration" : pasted?.ok && pasted.servers.length > 1 ? `Add ${pasted.servers.length} servers` : "Add server"}
                       </button>
                     </div>
                   </form>

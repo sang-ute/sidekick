@@ -4,6 +4,7 @@
 
 use crate::config::{Config, McpServer};
 use crate::proc;
+use crate::registry;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -43,50 +44,14 @@ fn style(s: &str) -> &'static str {
 
 /// The system prompt, built from what the user has switched on in settings.
 pub fn system_prompt(cfg: &Config) -> String {
-    let on = &cfg.integrations;
+    let plan = registry::plan(cfg);
     let mut tools = vec![
         "- Reminders: create_reminder / list_reminders / delete_reminder. They fire as desktop notifications at the exact time. Resolve relative times (\"in 20 minutes\", \"Friday morning\") against the [now: ...] tag and confirm the exact date and time.".to_string(),
         "- Task board: add_task / list_tasks / complete_task / delete_task. The board is pinned in the app. Use it for things the user needs to act on.".to_string(),
     ];
-    if on.github {
-        tools.push("- GitHub: github_inbox (read-only, via the user's gh login).".into());
-    }
-    if on.youtube {
-        tools.push("- YouTube: youtube_latest, youtube_follow.".into());
-    }
-    let google: Vec<&str> =
-        [(on.gmail, "Gmail"), (on.calendar, "Google Calendar")].iter().filter(|x| x.0).map(|x| x.1).collect();
-    if !google.is_empty() {
-        tools.push(format!("- {}: claude.ai connectors, when the user has connected them. If a connector's tools aren't available, say it needs connecting at claude.ai → Settings → Connectors (or in Sidekick settings → Connections).", google.join(" / ")));
-    }
-    if on.web {
-        tools.push("- Web search and page reading for fresh information.".into());
-    }
-    if !cfg.mcp_servers.is_empty() {
-        tools.push(format!(
-            "- The user's own MCP servers: {}.",
-            cfg.mcp_servers.keys().cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
+    tools.extend(plan.tools);
     let mut sync = vec!["1. list_tasks first so you don't add duplicates.".to_string()];
-    if on.github {
-        sync.push("- github_inbox: add a task for each PR waiting for their review and each assigned issue (source github, with link). Notifications can be stale (a failed CI run may already be fixed by a later run), so mention them as \"worth a look\", not as emergencies.".into());
-    }
-    if on.gmail {
-        sync.push("- Gmail (if connected): search recent unread mail in the inbox; add a task only for mail that needs a reply or action (source gmail, with link if you have one). Skip newsletters, promotions and notifications.".into());
-    }
-    if on.calendar {
-        sync.push("- Google Calendar (if connected): note today's and tomorrow's events; add a task only when something needs preparing (source calendar).".into());
-    }
-    if on.youtube {
-        sync.push("- youtube_latest: add one task per new video worth watching (source youtube, with link).".into());
-    }
-    if !cfg.mcp_servers.is_empty() {
-        sync.push(format!(
-            "- The user's own MCP servers ({}): if one has an inbox, mentions, assigned issues or to-dos, add a task for each item that needs them (source = that server's name, with link).",
-            cfg.mcp_servers.keys().cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
+    sync.extend(plan.sync);
     sync.push("- Any other connected app (a claude.ai connector such as Notion or Slack): the same, with source = the app's name.".into());
     sync.push("- Finish with a 2-4 line summary: what's new and the most important thing to do first.".into());
     let lang = if cfg.language.is_empty() {
@@ -159,22 +124,12 @@ const DENIED_BUILT_INS: [&str; 17] = [
 /// the switched-on connectors and the tools the user approved, and nothing else. In
 /// `dontAsk` mode any other tool is refused instead of asked about.
 fn tool_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
-    let on = &cfg.integrations;
-    // claude.ai connectors only work once connected on claude.ai. The system prompt
-    // forbids sending/deleting anything unless the user asks in the chat.
-    let connectors = [(on.gmail, "mcp__claude_ai_Gmail"), (on.calendar, "mcp__claude_ai_Google_Calendar")];
-    let web = ["WebSearch", "WebFetch"];
+    let plan = registry::plan(cfg);
     let mut allowed: Vec<String> = vec!["mcp__sidekick".into()];
-    if on.web {
-        allowed.extend(web.map(String::from));
-    }
-    allowed.extend(connectors.iter().filter(|c| c.0).map(|c| c.1.to_string()));
+    allowed.extend(plan.allowed);
     allowed.extend(cfg.extra_allowed_tools.iter().cloned());
-    let mut denied: Vec<&str> = DENIED_BUILT_INS.to_vec();
-    if !on.web {
-        denied.extend(web);
-    }
-    denied.extend(connectors.iter().filter(|c| !c.0).map(|c| c.1));
+    let mut denied: Vec<String> = DENIED_BUILT_INS.map(String::from).to_vec();
+    denied.extend(plan.denied);
     vec![
         "--mcp-config".into(),
         mcp_file.to_string_lossy().to_string(),
@@ -366,9 +321,7 @@ impl ClaudeSession {
     }
 
     fn write_mcp_config(&self, cfg: &Config) -> std::io::Result<()> {
-        let on = &cfg.integrations;
-        let disabled: Vec<&str> =
-            [(on.github, "github"), (on.youtube, "youtube")].iter().filter(|x| !x.0).map(|x| x.1).collect();
+        let plan = registry::plan(cfg);
         let exe = match &self.mcp_exe {
             Some(p) => p.clone(),
             None => std::env::current_exe()?,
@@ -380,10 +333,10 @@ impl ClaudeSession {
             json!({
                 "command": exe.to_string_lossy(),
                 "args": ["--mcp"],
-                "env": { "SIDEKICK_DATA": self.data_dir.to_string_lossy(), "SIDEKICK_DISABLED": disabled.join(",") }
+                "env": { "SIDEKICK_DATA": self.data_dir.to_string_lossy(), "SIDEKICK_DISABLED": plan.sidekick_off.join(",") }
             }),
         );
-        for (name, s) in &cfg.mcp_servers {
+        for (name, s) in &plan.servers {
             let v = match s {
                 McpServer::Http { url, headers } => json!({ "type": "http", "url": url, "headers": headers }),
                 McpServer::Stdio { command, args, env } => {
@@ -640,7 +593,6 @@ impl ClaudeSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Integrations;
 
     const MCP_EXE: &str = r"C:\Sidekick\sidekick.exe";
 
@@ -659,29 +611,30 @@ mod tests {
     fn prompt_lists_only_what_is_switched_on() {
         let mut cfg = Config::default();
         let p = system_prompt(&cfg);
-        for want in
-            ["create_reminder", "add_task", "github_inbox", "youtube_latest", "Gmail / Google Calendar", "Web search"]
-        {
+        for want in ["create_reminder", "add_task", "github_inbox", "youtube_latest", "- Gmail:", "- Web search"] {
             assert!(p.contains(want), "default prompt should mention {want}");
         }
         assert!(p.contains("Reply in the language the user writes in."));
         assert!(p.contains("Never send, delete, archive or modify emails"));
 
-        cfg.integrations = Integrations { github: false, youtube: false, gmail: false, calendar: true, web: false };
+        for id in ["github", "youtube", "gmail", "web"] {
+            cfg.integrations.insert(id.into(), false);
+        }
         cfg.language = "Vietnamese".into();
         cfg.response_style = "brief".into();
         cfg.mcp_servers
             .insert("fs".into(), McpServer::Stdio { command: "npx".into(), args: vec![], env: Default::default() });
         let p = system_prompt(&cfg);
-        for gone in ["github_inbox", "youtube_latest", "Web search", "Gmail"] {
+        for gone in ["github_inbox", "youtube_latest", "Web search", "Gmail", "- YouTube"] {
             assert!(!p.contains(gone), "{gone} is switched off");
         }
-        assert!(p.contains("- Google Calendar: claude.ai connectors"));
+        assert!(p.contains("- Google Calendar: Upcoming events.") && p.contains("A claude.ai connector"));
+        assert!(p.contains("- Google Calendar (if connected): Note today's"), "sync step from the manifest");
         assert!(p.contains("Always reply in Vietnamese."));
         assert!(p.contains("one to three short lines"));
-        assert!(p.contains("The user's own MCP servers: fs."));
-        assert!(p.contains("The user's own MCP servers (fs): if one has an inbox"), "sync covers custom servers");
-        assert!(p.contains("source = that server's name"));
+        assert!(p.contains("- fs: the user's own MCP server."));
+        assert!(p.contains("- fs: If it has an inbox"), "sync covers custom servers");
+        assert!(p.contains("source \"fs\""));
         assert!(p.contains("create_reminder") && p.contains("add_task"), "reminders and tasks are always available");
     }
 
@@ -738,7 +691,7 @@ Next, review it."
         assert!(!denied.contains("WebFetch") && !denied.contains("mcp__claude_ai"), "web and connectors on");
         assert_eq!(
             value_of(&a, "--allowedTools"),
-            Some("mcp__sidekick,WebSearch,WebFetch,mcp__claude_ai_Gmail,mcp__claude_ai_Google_Calendar")
+            Some("mcp__sidekick,mcp__claude_ai_Gmail,mcp__claude_ai_Google_Calendar,WebSearch,WebFetch")
         );
         assert_eq!(value_of(&a, "--effort"), Some("low"));
         assert!(value_of(&a, "--append-system-prompt").unwrap().starts_with("You are Sidekick"));
@@ -747,8 +700,8 @@ Next, review it."
         }
 
         let mut cfg = Config::default();
-        cfg.integrations.web = false;
-        cfg.integrations.gmail = false;
+        cfg.integrations.insert("web".into(), false);
+        cfg.integrations.insert("gmail".into(), false);
         cfg.model = Some("claude-haiku-5-5".into());
         cfg.effort = "high".into();
         cfg.extra_allowed_tools = vec!["mcp__fs__read".into()];
@@ -767,7 +720,16 @@ Next, review it."
     fn mcp_config_points_at_sidekick_and_the_users_servers() {
         let dir = tempfile::tempdir().unwrap();
         let mut cfg = Config::default();
-        cfg.integrations.github = false;
+        cfg.integrations.insert("github".into(), false);
+        cfg.integrations.insert("notes".into(), false);
+        cfg.added_integrations.insert(
+            "intercom".into(),
+            registry::parse(&json!({
+                "sidekick": 1, "id": "intercom", "name": "Intercom",
+                "connect": { "mcp": { "type": "http", "url": "https://mcp.intercom.com/mcp", "headers": { "X-Key": "1" } } }
+            }))
+            .unwrap(),
+        );
         cfg.mcp_servers.insert(
             "notes".into(),
             McpServer::Http { url: "https://example.com/mcp".into(), headers: [("X-Key".into(), "1".into())].into() },
@@ -784,9 +746,11 @@ Next, review it."
         assert_eq!(sk["args"], json!(["--mcp"]));
         assert_eq!(sk["env"]["SIDEKICK_DATA"], dir.path().to_string_lossy().as_ref());
         assert_eq!(sk["env"]["SIDEKICK_DISABLED"], "github");
+        assert!(v["mcpServers"].get("notes").is_none(), "a switched-off server isn't started");
         assert_eq!(
-            v["mcpServers"]["notes"],
-            json!({ "type": "http", "url": "https://example.com/mcp", "headers": { "X-Key": "1" } })
+            v["mcpServers"]["intercom"],
+            json!({ "type": "http", "url": "https://mcp.intercom.com/mcp", "headers": { "X-Key": "1" } }),
+            "an added integration runs under its id"
         );
         assert_eq!(v["mcpServers"]["fs"]["type"], "stdio");
         assert_eq!(v["mcpServers"]["fs"]["args"], json!(["-y", "fs"]));

@@ -1,0 +1,12 @@
+{
+  "sidekick": 1,
+  "id": "slack",
+  "name": "Slack",
+  "description": "Messages that mention you or wait for your reply.",
+  "icon": "💬",
+  "color": "#4a154b",
+  "connect": { "mcp": { "type": "http", "url": "https://mcp.slack.com/mcp" } },
+  "readTools": ["slack_search_public", "slack_search_public_and_private", "slack_read_channel", "slack_read_thread", "slack_read_canvas", "slack_search_users", "slack_search_channels", "slack_read_user_profile"],
+  "sync": "Search recent messages that mention me or are direct messages to me and still need my reply. Add one task per conversation that needs me.",
+  "docs": "https://docs.slack.dev/ai/slack-mcp-server/"
+}

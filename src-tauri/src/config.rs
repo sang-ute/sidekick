@@ -2,21 +2,13 @@
 //! Stored in `<data dir>/config.json`, same format as Sidekick 0.x so settings carry over.
 
 use crate::files::{read_json, with_lock, write_json};
+use crate::registry::{self, Manifest};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Integrations {
-    pub github: bool,
-    pub youtube: bool,
-    pub gmail: bool,
-    pub calendar: bool,
-    pub web: bool,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -49,7 +41,11 @@ pub struct Config {
     pub effort: String,
     pub response_style: String,
     pub language: String,
-    pub integrations: Integrations,
+    /// On/off per integration id; an id that isn't listed is on.
+    pub integrations: BTreeMap<String, bool>,
+    /// Integrations the user added from a manifest, by id.
+    #[serde(default)]
+    pub added_integrations: BTreeMap<String, Manifest>,
     pub mcp_servers: BTreeMap<String, McpServer>,
     pub extra_allowed_tools: Vec<String>,
     pub youtube_channels: Vec<String>,
@@ -70,7 +66,8 @@ impl Default for Config {
             effort: "low".into(),
             response_style: "balanced".into(),
             language: String::new(),
-            integrations: Integrations { github: true, youtube: true, gmail: true, calendar: true, web: true },
+            integrations: BTreeMap::new(),
+            added_integrations: BTreeMap::new(),
             mcp_servers: BTreeMap::new(),
             extra_allowed_tools: vec![],
             youtube_channels: vec![],
@@ -126,6 +123,7 @@ impl Config {
             || self.response_style != other.response_style
             || self.language != other.language
             || self.integrations != other.integrations
+            || self.added_integrations != other.added_integrations
             || self.mcp_servers != other.mcp_servers
             || self.extra_allowed_tools != other.extra_allowed_tools
     }
@@ -243,43 +241,48 @@ fn mcp_servers(v: &Value) -> Result<BTreeMap<String, McpServer>, String> {
         if name.eq_ignore_ascii_case("sidekick") {
             return Err("\"sidekick\" is reserved for the built-in tools".into());
         }
-        let s = s.as_object().ok_or_else(|| format!("MCP server \"{name}\" is invalid"))?;
-        let server = match s.get("type").and_then(Value::as_str) {
-            Some("http") => {
-                let url = s.get("url").and_then(Value::as_str).unwrap_or("");
-                if !re!(r"^https?://\S{3,500}$").is_match(url) {
-                    return Err(format!("MCP server \"{name}\" needs an http(s) URL"));
-                }
-                McpServer::Http {
-                    url: url.to_string(),
-                    headers: str_map(s.get("headers"), &format!("{name} headers"), re!(r"^[A-Za-z0-9-]{1,80}$"))?,
-                }
-            }
-            Some("stdio") | None => {
-                let command = s.get("command").and_then(Value::as_str).unwrap_or("").trim();
-                if command.is_empty() || command.len() > 300 {
-                    return Err(format!("MCP server \"{name}\" needs a command"));
-                }
-                let args = match s.get("args") {
-                    None | Some(Value::Null) => vec![],
-                    Some(Value::Array(a))
-                        if a.len() <= 50 && a.iter().all(|x| x.as_str().is_some_and(|t| t.len() <= 500)) =>
-                    {
-                        a.iter().filter_map(|x| x.as_str().map(String::from)).collect()
-                    }
-                    _ => return Err(format!("MCP server \"{name}\" has invalid arguments")),
-                };
-                McpServer::Stdio {
-                    command: command.to_string(),
-                    args,
-                    env: str_map(s.get("env"), &format!("{name} env"), re!(r"^[A-Za-z_][A-Za-z0-9_]{0,80}$"))?,
-                }
-            }
-            _ => return Err(format!("MCP server \"{name}\": type must be stdio or http")),
-        };
-        out.insert(name.clone(), server);
+        out.insert(name.clone(), mcp_server(name, s)?);
     }
     Ok(out)
+}
+
+/// Checks one MCP server's settings: an http URL, or a command with arguments.
+pub fn mcp_server(name: &str, s: &Value) -> Result<McpServer, String> {
+    let s = s.as_object().ok_or_else(|| format!("MCP server \"{name}\" is invalid"))?;
+    let server = match s.get("type").and_then(Value::as_str) {
+        Some("http") => {
+            let url = s.get("url").and_then(Value::as_str).unwrap_or("");
+            if !re!(r"^https?://\S{3,500}$").is_match(url) {
+                return Err(format!("MCP server \"{name}\" needs an http(s) URL"));
+            }
+            McpServer::Http {
+                url: url.to_string(),
+                headers: str_map(s.get("headers"), &format!("{name} headers"), re!(r"^[A-Za-z0-9-]{1,80}$"))?,
+            }
+        }
+        Some("stdio") | None => {
+            let command = s.get("command").and_then(Value::as_str).unwrap_or("").trim();
+            if command.is_empty() || command.len() > 300 {
+                return Err(format!("MCP server \"{name}\" needs a command"));
+            }
+            let args = match s.get("args") {
+                None | Some(Value::Null) => vec![],
+                Some(Value::Array(a))
+                    if a.len() <= 50 && a.iter().all(|x| x.as_str().is_some_and(|t| t.len() <= 500)) =>
+                {
+                    a.iter().filter_map(|x| x.as_str().map(String::from)).collect()
+                }
+                _ => return Err(format!("MCP server \"{name}\" has invalid arguments")),
+            };
+            McpServer::Stdio {
+                command: command.to_string(),
+                args,
+                env: str_map(s.get("env"), &format!("{name} env"), re!(r"^[A-Za-z_][A-Za-z0-9_]{0,80}$"))?,
+            }
+        }
+        _ => return Err(format!("MCP server \"{name}\": type must be stdio or http")),
+    };
+    Ok(server)
 }
 
 /// Apply a partial settings object on top of `current`, validating every key.
@@ -305,18 +308,31 @@ pub fn validate_patch(patch: &Value, current: &Config) -> Result<Config, String>
             },
             "integrations" => {
                 let o = v.as_object().ok_or("integrations must be an object")?;
-                let i = &mut c.integrations;
                 for (k, val) in o {
                     let b = boolean(val, &format!("integrations.{k}"))?;
-                    match k.as_str() {
-                        "github" => i.github = b,
-                        "youtube" => i.youtube = b,
-                        "gmail" => i.gmail = b,
-                        "calendar" => i.calendar = b,
-                        "web" => i.web = b,
-                        _ => {}
+                    if !re!(r"^[A-Za-z0-9_-]{1,40}$").is_match(k) {
+                        return Err(format!("integrations: \"{k}\" isn't an integration id"));
                     }
+                    c.integrations.insert(k.clone(), b);
                 }
+                if c.integrations.len() > 200 {
+                    return Err("Too many integrations".into());
+                }
+            }
+            "addedIntegrations" => {
+                let o = v.as_object().ok_or("addedIntegrations must be an object")?;
+                if o.len() > 30 {
+                    return Err("At most 30 added integrations".into());
+                }
+                let mut out = BTreeMap::new();
+                for (id, m) in o {
+                    let m = registry::parse(m)?;
+                    if &m.id != id {
+                        return Err(format!("Integration \"{}\" is stored under \"{id}\"", m.id));
+                    }
+                    out.insert(id.clone(), m);
+                }
+                c.added_integrations = out;
             }
             "mcpServers" => c.mcp_servers = mcp_servers(v)?,
             "extraAllowedTools" => {
@@ -358,6 +374,9 @@ pub fn validate_patch(patch: &Value, current: &Config) -> Result<Config, String>
             other => return Err(format!("Unknown setting \"{other}\"")),
         }
     }
+    if let Some(id) = c.added_integrations.keys().find(|id| c.mcp_servers.keys().any(|n| n.eq_ignore_ascii_case(id))) {
+        return Err(format!("\"{id}\" is both an integration and a custom MCP server; rename one"));
+    }
     Ok(c)
 }
 
@@ -384,7 +403,9 @@ mod tests {
             validate_patch(&json!({"notifier": {"hideAfterSeconds": 20}, "integrations": {"web": false}}), &c).unwrap();
         assert_eq!(n.notifier.hide_after_seconds, 20);
         assert!(n.notifier.auto_show);
-        assert!(!n.integrations.web && n.integrations.github);
+        assert_eq!(n.integrations.get("web"), Some(&false));
+        let n = validate_patch(&json!({"integrations": {"intercom": false}}), &n).unwrap();
+        assert_eq!(n.integrations.len(), 2, "switches merge");
         let m = validate_patch(
             &json!({"mcpServers": {"fs": {"type": "stdio", "command": "npx", "args": ["-y", "x"]}}}),
             &c,
@@ -393,6 +414,35 @@ mod tests {
         assert!(matches!(m.mcp_servers.get("fs"), Some(McpServer::Stdio { .. })));
         let s = validate_patch(&json!({"shortcut": "ctrl + shift + k"}), &c).unwrap();
         assert_eq!(s.shortcut, "ctrl+shift+k");
+    }
+
+    #[test]
+    fn added_integrations_are_checked_and_never_clash() {
+        let c = Config::default();
+        let intercom =
+            json!({ "sidekick": 1, "id": "intercom", "name": "Intercom", "connect": { "connector": "Intercom" } });
+        let n = validate_patch(&json!({ "addedIntegrations": { "intercom": intercom } }), &c).unwrap();
+        assert_eq!(n.added_integrations["intercom"].name, "Intercom");
+        assert!(c.ai_differs(&n), "adding one restarts Claude Code");
+        assert!(validate_patch(&json!({ "addedIntegrations": { "other": intercom } }), &c)
+            .unwrap_err()
+            .contains("stored under"));
+        let server = json!({ "mcpServers": { "Intercom": { "command": "npx" } } });
+        assert!(validate_patch(&server, &n).unwrap_err().contains("rename one"));
+        let v = serde_json::to_value(&n).unwrap();
+        assert_eq!(serde_json::from_value::<Config>(v).unwrap(), n, "round-trips through config.json");
+    }
+
+    #[test]
+    fn integrations_from_1x_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"integrations":{"github":true,"youtube":false,"gmail":true,"calendar":true,"web":false}}"#,
+        )
+        .unwrap();
+        let c = load(dir.path());
+        assert_eq!((c.integrations["youtube"], c.integrations["web"], c.integrations["github"]), (false, false, true));
     }
 
     #[test]

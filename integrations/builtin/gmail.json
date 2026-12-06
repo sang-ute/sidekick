@@ -1,0 +1,11 @@
+{
+  "sidekick": 1,
+  "id": "gmail",
+  "name": "Gmail",
+  "description": "Finds mail that needs a reply. Uses your claude.ai Gmail connector.",
+  "icon": "✉️",
+  "color": "#d93025",
+  "connect": { "connector": "Gmail" },
+  "readTools": ["*"],
+  "sync": "Search recent unread mail in the inbox. Add a task only for mail that needs a reply or action. Skip newsletters, promotions and notifications."
+}

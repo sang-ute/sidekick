@@ -12,6 +12,7 @@ mod history;
 mod integrations;
 pub mod mcp;
 mod proc;
+mod registry;
 mod shell;
 pub mod store;
 

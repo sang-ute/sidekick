@@ -7,6 +7,7 @@ use crate::config::{self, Config};
 use crate::files::{hex_id, is_test_run, now_iso, read_json, write_json};
 use crate::history;
 use crate::proc;
+use crate::registry;
 use crate::store::{self, NewTask, Reminder, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -283,18 +284,7 @@ impl Core {
 
     fn sync_prompt(&self) -> String {
         let cfg = self.config();
-        let on = cfg.integrations;
-        let mut parts: Vec<String> = [
-            (on.github, "my GitHub inbox"),
-            (on.gmail, "my Gmail if it's connected"),
-            (on.calendar, "my Google Calendar if it's connected"),
-            (on.youtube, "new videos from the YouTube channels I follow"),
-        ]
-        .iter()
-        .filter(|p| p.0)
-        .map(|p| p.1.to_string())
-        .collect();
-        parts.extend(cfg.mcp_servers.keys().map(|k| format!("my {k}")));
+        let parts: Vec<String> = registry::plan(&cfg).sync_names.iter().map(|n| format!("my {n}")).collect();
         let what = if parts.is_empty() { "my task board".to_string() } else { parts.join(", ") };
         format!("Sync now: check {what}. Put what I need to act on onto the task board (skip anything already there), then give me a short summary.")
     }

@@ -50,12 +50,25 @@ export interface Status {
   connectors: Connector[];
 }
 
-export interface Integrations {
-  github: boolean;
-  youtube: boolean;
-  gmail: boolean;
-  calendar: boolean;
-  web: boolean;
+/** Where an integration's tools live (docs/integrations.md). */
+export type Connect =
+  | { mcp: McpServerConfig }
+  | { connector: string }
+  | { sidekick: string[] }
+  | { claudeCode: string[] };
+
+/** One integration, as a manifest file describes it (docs/integrations.md). */
+export interface Manifest {
+  sidekick: 1;
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  connect: Connect;
+  readTools?: string[];
+  sync?: string;
+  docs?: string;
 }
 
 export interface McpServerStdio {
@@ -81,7 +94,10 @@ export interface Config {
   effort: Effort;
   responseStyle: ResponseStyle;
   language: string;
-  integrations: Integrations;
+  /** On/off per integration id; an id that isn't listed is on. */
+  integrations: Partial<Record<string, boolean>>;
+  /** Integrations added from a manifest, by id. */
+  addedIntegrations: Record<string, Manifest>;
   mcpServers: Record<string, McpServerConfig>;
   extraAllowedTools: string[];
   youtubeChannels: string[];
