@@ -1,11 +1,14 @@
 // Sidekick settings window: General, AI & account, Connections, Mascot & alerts, About.
 // Every change saves right away (text fields after a short pause) and rolls back with
 // the core's message if it's rejected.
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { api, shell } from "../lib/api";
 import { applyTheme } from "../lib/dom";
 import { subscribe } from "../lib/events";
 import type { Config, Connector, Info, McpServerConfig, Options } from "../lib/types";
+import { PRESETS, type Preset } from "./catalog";
+import { keyError, nameError, parseMcpSnippet, type NamedServer } from "./mcpImport";
 
 type Tab = "general" | "ai" | "connections" | "mascot" | "about";
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -132,15 +135,24 @@ function parseKV(text: string, kind: "env" | "headers"): Record<string, string> 
     if (kind === "headers" && (idx < 0 || (line.indexOf(":") >= 0 && line.indexOf(":") < idx))) idx = line.indexOf(":");
     if (idx <= 0) throw new Error(`Line ${i + 1} should look like ${kind === "headers" ? "Name: value" : "KEY=VALUE"}.`);
     const key = line.slice(0, idx).trim();
-    const value = line.slice(idx + 1).trim();
-    if (kind === "env" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`"${key}" isn't a valid variable name.`);
-    if (kind === "headers" && !/^[A-Za-z0-9-]+$/.test(key)) throw new Error(`"${key}" isn't a valid header name.`);
-    out[key] = value;
+    const bad = keyError(kind, key);
+    if (bad) throw new Error(bad);
+    out[key] = line.slice(idx + 1).trim();
   });
   return out;
 }
-const serverSummary = (s: McpServerConfig) =>
-  s.type === "http" ? s.url || "" : [s.command, ...(s.args || [])].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
+/** The reverse of splitArgs for one argument. */
+const quoteArg = (a: string) => (a && !/[\s"']/.test(a) ? a : a.includes('"') ? `'${a}'` : `"${a}"`);
+const kvText = (map: Record<string, string>, sep: string) => Object.entries(map).map(([k, v]) => `${k}${sep}${v}`).join("\n");
+const serverSummary = (s: McpServerConfig) => (s.type === "http" ? s.url || "" : [s.command, ...(s.args || [])].map(quoteArg).join(" "));
+const PASTE_EXAMPLE = `{
+  "mcpServers": {
+    "notion": {
+      "command": "npx",
+      "args": ["-y", "@notionhq/notion-mcp-server"]
+    }
+  }
+}`;
 
 const BUILTINS = [
   { key: "github", icon: "🐙", name: "GitHub", desc: "PRs waiting for your review, assigned issues and notifications. Read-only, via the gh CLI." },
@@ -354,6 +366,8 @@ export function Settings() {
 
   // ---------- custom MCP form ----------
   const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<"form" | "paste">("form");
+  const nameField = useRef<HTMLInputElement>(null);
   const [mcpType, setMcpType] = useState<"stdio" | "http">("stdio");
   const [mcpName, setMcpName] = useState("");
   const [mcpCommand, setMcpCommand] = useState("");
@@ -362,17 +376,27 @@ export function Settings() {
   const [mcpKV, setMcpKV] = useState("");
   const [mcpAuto, setMcpAuto] = useState(false);
   const [mcpErr, setMcpErr] = useState("");
+  // Both ways of adding end here: one save for every server, then Claude Code restarts.
+  const saveServers = async (added: NamedServer[]) => {
+    const c = configRef.current;
+    if (!c) return false;
+    const patch: Partial<Config> = { mcpServers: { ...c.mcpServers, ...Object.fromEntries(added.map((s) => [s.name, s.server])) } };
+    if (mcpAuto) patch.extraAllowedTools = [...new Set([...(c.extraAllowedTools || []), ...added.map((s) => `mcp__${s.name}`)])];
+    if (!(await save(patch))) return false;
+    setMcpAuto(false);
+    setAddOpen(false);
+    showToast(added.length === 1 ? `Added ${added[0].name}. Claude Code is restarting to load it.` : `Added ${added.length} servers. Claude Code is restarting to load them.`, "info");
+    return true;
+  };
   const addServer = async (e: FormEvent) => {
     e.preventDefault();
     setMcpErr("");
     const c = configRef.current;
     if (!c) return;
     const name = mcpName.trim();
-    const servers = c.mcpServers || {};
     try {
-      if (!/^[A-Za-z0-9_-]{1,40}$/.test(name)) throw new Error("Name: letters, numbers, - and _ only (up to 40).");
-      if (name.toLowerCase() === "sidekick") throw new Error('"sidekick" is taken by Sidekick\'s own tools.');
-      if (Object.keys(servers).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error(`A server named "${name}" already exists.`);
+      const nameProblem = nameError(name, Object.keys(c.mcpServers || {}));
+      if (nameProblem) throw new Error(nameProblem);
       let server: McpServerConfig;
       if (mcpType === "http") {
         const url = mcpUrl.trim();
@@ -385,16 +409,36 @@ export function Settings() {
         if (!command) throw new Error("Enter the command that starts the server, like npx.");
         server = { type: "stdio", command, args: splitArgs(mcpArgs.trim()), env: parseKV(mcpKV, "env") };
       }
-      const patch: Partial<Config> = { mcpServers: { ...servers, [name]: server } };
-      if (mcpAuto) patch.extraAllowedTools = [...new Set([...(c.extraAllowedTools || []), `mcp__${name}`])];
-      if (await save(patch)) {
-        setMcpName(""); setMcpCommand(""); setMcpArgs(""); setMcpUrl(""); setMcpKV(""); setMcpAuto(false); setMcpType("stdio");
-        setAddOpen(false);
-        showToast(`Added ${name}. Claude Code is restarting to load it.`, "info");
+      if (await saveServers([{ name, server }])) {
+        setMcpName(""); setMcpCommand(""); setMcpArgs(""); setMcpUrl(""); setMcpKV(""); setMcpType("stdio");
       }
     } catch (err) {
       setMcpErr((err as Error).message);
     }
+  };
+
+  const [pasteText, setPasteText] = useState("");
+  const [pasteName, setPasteName] = useState("");
+  const pasted = pasteText.trim() ? parseMcpSnippet(pasteText, { name: pasteName, taken: Object.keys(config?.mcpServers || {}) }) : null;
+  const importServers = async (e: FormEvent) => {
+    e.preventDefault();
+    if (pasted?.ok && (await saveServers(pasted.servers))) { setPasteText(""); setPasteName(""); }
+  };
+
+  const pickPreset = (p: Preset) => {
+    const s = p.server;
+    flushSync(() => {
+      setMcpName(p.id);
+      setMcpType(s.type);
+      setMcpCommand(s.type === "stdio" ? s.command : "");
+      setMcpArgs(s.type === "stdio" ? s.args.map(quoteArg).join(" ") : "");
+      setMcpUrl(s.type === "http" ? s.url : "");
+      setMcpKV(s.type === "http" ? kvText(s.headers, ": ") : kvText(s.env, "="));
+      setMcpErr("");
+      setAddMode("form");
+      setAddOpen(true);
+    });
+    nameField.current?.focus();
   };
 
   // ---------- chip editors ----------
@@ -768,12 +812,36 @@ export function Settings() {
                     })
                   )}
                 </div>
+                {PRESETS.length > 0 && (
+                  <>
+                    <p className="sub">Pick an app to fill in the form, or add any server below.</p>
+                    <ul className="presets" aria-label="Integrations">
+                      {PRESETS.map((p) => (
+                        <li key={p.id} className="preset" style={{ "--preset": p.color } as CSSProperties}>
+                          <button type="button" className="preset-pick" onClick={() => pickPreset(p)}>
+                            <span className="preset-ic" aria-hidden="true">{p.icon}</span>
+                            <span className="name">
+                              {p.label}
+                              {Object.keys(c.mcpServers || {}).some((n) => n.toLowerCase() === p.id.toLowerCase()) && <span className="tag accent">added</span>}
+                            </span>
+                            <span className="desc">{p.description}</span>
+                          </button>
+                          <a className="link" href={p.docsUrl} target="_blank" rel="noopener noreferrer" aria-label={`${p.label} docs`}>Docs ↗</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 <details className="card add" open={addOpen} onToggle={(e) => setAddOpen((e.target as HTMLDetailsElement).open)}>
                   <summary>＋ Add server</summary>
-                  <form className="form" noValidate onSubmit={addServer}>
+                  <div className="seg radios add-mode" role="radiogroup" aria-label="How to add it">
+                    <label><input type="radio" name="addMode" checked={addMode === "form"} onChange={() => setAddMode("form")} /><span>Fill in</span></label>
+                    <label><input type="radio" name="addMode" checked={addMode === "paste"} onChange={() => setAddMode("paste")} /><span>Paste JSON</span></label>
+                  </div>
+                  <form className="form" noValidate hidden={addMode !== "form"} onSubmit={addServer}>
                     <div className="grid2">
                       <label className="f">Name
-                        <input className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
+                        <input ref={nameField} className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} required value={mcpName} onChange={(e) => setMcpName(e.target.value)} />
                       </label>
                       <fieldset className="f">
                         <legend>Type</legend>
@@ -802,6 +870,35 @@ export function Settings() {
                     <label className="check"><input type="checkbox" checked={mcpAuto} onChange={(e) => setMcpAuto(e.target.checked)} /> Auto-approve its tools <small>(Claude can use them without asking)</small></label>
                     <p className="field-err" role="alert" hidden={!mcpErr}>{mcpErr}</p>
                     <div className="btn-row"><button type="submit" className="btn primary">Add server</button></div>
+                  </form>
+                  <form className="form" noValidate hidden={addMode !== "paste"} onSubmit={importServers}>
+                    <label className="f">JSON <small>the config from the server's README, with your own keys filled in</small>
+                      <textarea className="input mono" rows={8} spellCheck={false} placeholder={PASTE_EXAMPLE} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+                    </label>
+                    {pasted?.needsName && (
+                      <label className="f">Name <small>the snippet is a single server, so give it one</small>
+                        <input className="input mono" autoComplete="off" spellCheck={false} placeholder="notion" maxLength={40} value={pasteName} onChange={(e) => setPasteName(e.target.value)} />
+                      </label>
+                    )}
+                    <div aria-live="polite">
+                      {pasted && !pasted.ok && <p className="field-err">{pasted.error}</p>}
+                      {pasted?.ok && (
+                        <ul className="found" aria-label="Servers to add">
+                          {pasted.servers.map(({ name, server }) => (
+                            <li key={name}>
+                              <span className="name">{name}<span className="tag">{server.type === "http" ? "HTTP" : "stdio"}</span></span>
+                              <span className="desc mono">{serverSummary(server)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <label className="check"><input type="checkbox" checked={mcpAuto} onChange={(e) => setMcpAuto(e.target.checked)} /> Auto-approve their tools <small>(Claude can use them without asking)</small></label>
+                    <div className="btn-row">
+                      <button type="submit" className="btn primary" disabled={!pasted?.ok}>
+                        {pasted?.ok && pasted.servers.length > 1 ? `Add ${pasted.servers.length} servers` : "Add server"}
+                      </button>
+                    </div>
                   </form>
                 </details>
 
