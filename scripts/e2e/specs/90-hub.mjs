@@ -67,6 +67,39 @@ export default (test) => {
     }
   });
 
+  test("a pasted integration manifest shows in the hub with its own name and icon, and Claude Code gets its server", async (ctx) => {
+    const { assert, waitFor } = ctx;
+    const before = ctx.readData("config.json")?.addedIntegrations || {};
+    const manifest = {
+      sidekick: 1, id: "intercom", name: "Intercom", icon: "💬", color: "#1f8ded",
+      connect: { mcp: { type: "http", url: "https://mcp.intercom.test/mcp" } },
+      readTools: ["search", "fetch"], sync: "Find open conversations assigned to me.",
+    };
+    await ctx.invoke("open_settings");
+    const s = await ctx.win("settings");
+    await waitFor(() => s.exists("#tab-connections"), { what: "the settings window" });
+    await s.click("#tab-connections");
+    await s.eval(`(() => { const d = document.querySelector("details.card.add"); d.open = true; d.dispatchEvent(new Event("toggle")); return true; })()`);
+    await s.clickText(".add-mode label", "Paste JSON");
+    const paste = "details.card.add form.form:last-of-type";
+    await s.type(`${paste} textarea`, JSON.stringify(manifest));
+    await waitFor(() => s.eval(`document.querySelector(${JSON.stringify(paste)} + " button[type=submit]").textContent === "Add integration"`), { what: "the manifest to be recognized" });
+    await s.eval(`document.querySelector(${JSON.stringify(paste)}).requestSubmit(), true`);
+    try {
+      await waitFor(() => ctx.readData("config.json")?.addedIntegrations?.intercom, { what: "the integration saved" });
+      assert.equal(ctx.readData("config.json").addedIntegrations.intercom.name, "Intercom");
+      const h = await ctx.win("hub");
+      await waitFor(() => h.eval(`!!${appButton("Intercom")}`), { what: "Intercom in the app list" });
+      assert.equal(await h.eval(`${appButton("Intercom")}.querySelector(".hub-badge").textContent`), "💬");
+      await waitFor(() => ctx.readData("mcp.json")?.mcpServers?.intercom, { what: "Intercom's server in Claude Code's MCP config" });
+      assert.equal(ctx.readData("mcp.json").mcpServers.intercom.url, "https://mcp.intercom.test/mcp");
+    } finally {
+      await ctx.invoke("settings_patch", { patch: { addedIntegrations: before } });
+      await ctx.invoke("close_settings");
+      ctx.forget("settings");
+    }
+  });
+
   test("Esc closes the hub, and done tasks leave it", async (ctx) => {
     const { waitFor } = ctx;
     const title = `Fill in the sprint doc (${ctx.runId})`;

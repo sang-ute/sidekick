@@ -49,7 +49,7 @@ Click ⚙ (chat window or notifier), or right-click the mascot → **Settings…
 |---|---|
 | General | Theme (system / light / dark), start with Windows, keyboard shortcut, daily sync time |
 | AI & Account | Claude Code sign-in (Claude subscription or Anthropic Console), model, effort, response style, reply language |
-| Connections | GitHub / YouTube / Gmail / Calendar / web on-off, claude.ai connectors (authorize), your own MCP servers, auto-approved tools, YouTube channels |
+| Connections | Every integration's on-off switch, ready-made integrations (Notion, Linear, Slack, Jira), pasting your own manifest, claude.ai connectors (authorize), your own MCP servers, auto-approved tools, YouTube channels |
 | Mascot & notifications | Show/hide, size, nap timer, notifier behaviour, custom mascot image |
 | About | Versions, Claude Code path, data folder, copy diagnostics |
 
@@ -65,7 +65,7 @@ Sidekick runs on Claude Code, so it uses Claude models only.
 The chat window opens on **📌 Tasks**, a sticky-note board of things you need to do.
 
 - Add your own, with an optional due date, tick them off, or remove them. The search box narrows the board by title and notes. Finished tasks fold away and are cleared after a week.
-- **🔄 Sync** asks Claude Code to check GitHub, Gmail and YouTube and pin anything that needs you,
+- **🔄 Sync** asks Claude Code to check every switched-on integration (GitHub, Gmail, YouTube, and any you add) and pin anything that needs you,
   with a link to open it. A sync also runs every day at the time set in Settings (default 08:30),
   or right after login if the PC was off at that time.
 - Claude can manage the board from chat too: *"add a task to email my professor"*, *"what's on my plate?"*.
@@ -98,6 +98,32 @@ in the chat window or the task chip in the notifier.
 | GitHub | Your `gh` CLI login (read-only): PRs waiting for your review, assigned issues, your PRs, notifications | `gh auth login` once |
 | Gmail, Google Calendar | claude.ai connectors, used by Claude Code | claude.ai → Settings → Connectors → connect them |
 | YouTube | Public channel feeds, no account needed | Say *"follow @fireship on YouTube"* |
+| Notion, Linear, Slack, Jira & Confluence | Their hosted MCP servers, read tools only | Settings → Connections → click one, then **Authorize** |
+| Anything else | An integration manifest: one JSON file | Settings → Connections → Add server → **Paste JSON** |
+
+### Add any service yourself
+
+Every integration, built-in ones included, is a small JSON **manifest**: where the service's tools
+live (an MCP server or a claude.ai connector), which of them only read and are safe to use without
+asking, what a sync should look for, and the name, icon and color its tasks get in the hub. Here is
+Intercom:
+
+```json
+{
+  "sidekick": 1,
+  "id": "intercom",
+  "name": "Intercom",
+  "icon": "💬",
+  "connect": { "mcp": { "type": "http", "url": "https://mcp.intercom.com/mcp" } },
+  "readTools": ["search", "fetch", "search_conversations", "get_conversation"],
+  "sync": "Find open conversations assigned to me that are waiting on my reply."
+}
+```
+
+Paste it in Settings → Connections → Add server → **Paste JSON**, and Intercom gets its own switch,
+its own sync step and its own group in the hub. The full format is in
+[docs/integrations.md](docs/integrations.md). To ship one with Sidekick, add a file to
+`integrations/catalog/` in its own pull request; a test checks every file there.
 
 Sidekick never sends, deletes or changes anything unless you ask in the chat.
 
@@ -196,10 +222,12 @@ All on GitHub Actions' free tier. Sidekick is a desktop app, so there's no serve
 | `src-tauri/src/commands.rs` | Commands the UI calls |
 | `src-tauri/src/config.rs` | Settings defaults, choices and validation |
 | `src-tauri/src/store.rs` | Tasks and reminders storage |
+| `src-tauri/src/registry.rs` | Integration manifests: checks them and turns the switched-on ones into Claude Code's tools, MCP servers, prompt and sync steps |
+| `integrations/` | The manifests: `builtin/` (GitHub, Gmail, Calendar, YouTube, web) and `catalog/` (one-click ones) |
 | `src-tauri/src/integrations.rs` | GitHub (via `gh`) and YouTube (RSS) readers |
 | `src/panel/` | Chat + task board window (React) |
 | `src/hub/` | Task hub window: apps sidebar, task list, details and AI summary (React) |
-| `src/lib/apps.ts` | Each app's name, icon and color; any other app id gets its own |
+| `src/lib/integrations.ts`, `src/lib/apps.ts` | The same manifests in the UI; each app's name, icon and color (any other app id gets its own) |
 | `src/mascot/` | The mascot (SVG + CSS animations, moods) and the notifier (React) |
 | `src/settings/` | Settings window (React) |
 | `src/lib/` | Typed bridge to the Rust commands, live events, markdown, shared types |

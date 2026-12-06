@@ -5,8 +5,9 @@ use without asking, what counts as "needs me" during a sync, and how its tasks l
 It is one JSON file, a **manifest**. Sidekick's own integrations (GitHub, Gmail, Google Calendar,
 YouTube, web) are manifests too, so a manifest you write works the same as a built-in one.
 
-Add one in **Settings → Connections → Add integration**: paste the manifest and press **Add**.
-Share one by sending the file. Remove one from the same list.
+Add one in **Settings → Connections → Add server → Paste JSON**: paste the manifest and press
+**Add integration**. It then appears under **Integrations**, with an on/off switch and **Remove**.
+Share one by sending the file.
 
 ## Example: Intercom
 
@@ -26,6 +27,10 @@ Share one by sending the file. Remove one from the same list.
 ```
 
 After adding it, press **Authorize** next to Intercom to sign in.
+
+Notion, Linear, Slack and Jira & Confluence ship as manifests too (`integrations/catalog/`): click
+one under **Integrations** to add it. A server you added from one of 2.0's presets is replaced by the
+integration when you click it.
 
 ## Fields
 
@@ -65,10 +70,18 @@ Sidekick's built-in manifests also use `{ "sidekick": [tools] }` (its own tools)
 - **Switch.** Every integration has an on/off switch in Settings. Off means its tools are denied
   and syncs skip it.
 
+## Ship one with Sidekick
+
+Add `integrations/catalog/<id>.json` in its own pull request. Nothing else changes, so two such pull
+requests never conflict. `registry::tests::builtins_and_catalog_manifests_load` checks every file
+there: it must be valid, named after its `id`, and have `readTools` and `sync`.
+
 ## Rules
 
-- An `id` can't reuse a built-in integration's id or the name of a server added under Custom MCP
-  servers.
+- An `id` can't reuse a built-in integration's id (`github`, `gmail`, `calendar`, `youtube`, `web`),
+  `me`, `other`, `sidekick`, or the name of a server added under Custom MCP servers.
+- Custom MCP servers are integrations too: they get a switch and a sync step, but no tools are
+  allowed until you approve them, since they come without a manifest.
 - Secrets go in `headers` or `env` and stay in your `config.json` on this PC. Leave them out of a
   manifest you share.
 - Version `1` will keep working. A future version adds fields under a new `sidekick` number.
