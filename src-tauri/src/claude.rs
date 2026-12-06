@@ -132,27 +132,59 @@ struct Inner {
 }
 
 /// Arguments for a long-lived `claude -p` session with these settings.
+/// Built-in tools the mascot never gets: no shell, no file access, no scheduled or background
+/// agents. Denied by name, because `--tools` (the obvious allowlist) also hides the claude.ai
+/// connectors, and deny rules win over any allow rule in the user's own Claude Code settings.
+const DENIED_BUILT_INS: [&str; 17] = [
+    "Bash",
+    "PowerShell",
+    "Edit",
+    "Write",
+    "NotebookEdit",
+    "Read",
+    "Glob",
+    "Grep",
+    "Task",
+    "CronCreate",
+    "RemoteTrigger",
+    "ScheduleWakeup",
+    "Monitor",
+    "EnterWorktree",
+    "SendMessage",
+    "PushNotification",
+    "Skill",
+];
+
 /// The tool and permission flags both the chat and the summaries use: Sidekick's own tools,
-/// the switched-on connectors and the tools the user approved. Never shell or file editing.
+/// the switched-on connectors and the tools the user approved, and nothing else. In
+/// `dontAsk` mode any other tool is refused instead of asked about.
 fn tool_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
     let on = &cfg.integrations;
     // claude.ai connectors only work once connected on claude.ai. The system prompt
     // forbids sending/deleting anything unless the user asks in the chat.
     let connectors = [(on.gmail, "mcp__claude_ai_Gmail"), (on.calendar, "mcp__claude_ai_Google_Calendar")];
+    let web = ["WebSearch", "WebFetch"];
     let mut allowed: Vec<String> = vec!["mcp__sidekick".into()];
     if on.web {
-        allowed.extend(["WebSearch".into(), "WebFetch".into()]);
+        allowed.extend(web.map(String::from));
     }
     allowed.extend(connectors.iter().filter(|c| c.0).map(|c| c.1.to_string()));
     allowed.extend(cfg.extra_allowed_tools.iter().cloned());
-    let blocked: Vec<&str> = connectors.iter().filter(|c| !c.0).map(|c| c.1).collect();
-    let mut args = vec!["--mcp-config".into(), mcp_file.to_string_lossy().to_string()];
-    args.extend(["--tools".into(), if on.web { "WebSearch,WebFetch".into() } else { String::new() }]);
-    args.extend(["--allowedTools".into(), allowed.join(",")]);
-    if !blocked.is_empty() {
-        args.extend(["--disallowedTools".into(), blocked.join(",")]);
+    let mut denied: Vec<&str> = DENIED_BUILT_INS.to_vec();
+    if !on.web {
+        denied.extend(web);
     }
-    args
+    denied.extend(connectors.iter().filter(|c| !c.0).map(|c| c.1));
+    vec![
+        "--mcp-config".into(),
+        mcp_file.to_string_lossy().to_string(),
+        "--permission-mode".into(),
+        "dontAsk".into(),
+        "--allowedTools".into(),
+        allowed.join(","),
+        "--disallowedTools".into(),
+        denied.join(","),
+    ]
 }
 
 fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<String> {
@@ -186,7 +218,7 @@ pub const SUMMARY_MODEL: &str = "haiku";
 
 /// Flags for a one-off task summary. The prompt goes on stdin; the answer is plain text.
 fn summary_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
-    let mut args: Vec<String> = ["-p", "--output-format", "text", "--model", SUMMARY_MODEL, "--max-turns", "4"]
+    let mut args: Vec<String> = ["-p", "--output-format", "text", "--model", SUMMARY_MODEL, "--max-turns", "6"]
         .iter()
         .map(|s| s.to_string())
         .collect();
@@ -694,14 +726,23 @@ Next, review it."
         assert_eq!(&a[..2], ["-p", "--input-format"]);
         assert_eq!(value_of(&a, "--output-format"), Some("stream-json"));
         assert_eq!(value_of(&a, "--mcp-config"), Some(r"C:\data\mcp.json"));
-        assert_eq!(value_of(&a, "--tools"), Some("WebSearch,WebFetch"), "only web tools: no shell, no file edits");
+        assert!(
+            !a.iter().any(|x| x == "--tools"),
+            "--tools would also hide the claude.ai connectors (Gmail, Calendar)"
+        );
+        assert_eq!(value_of(&a, "--permission-mode"), Some("dontAsk"), "anything not allowed is refused, never asked");
+        let denied = value_of(&a, "--disallowedTools").unwrap();
+        for tool in ["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Read", "Glob", "Grep"] {
+            assert!(denied.split(',').any(|d| d == tool), "{tool} is denied: no shell, no file access");
+        }
+        assert!(!denied.contains("WebFetch") && !denied.contains("mcp__claude_ai"), "web and connectors on");
         assert_eq!(
             value_of(&a, "--allowedTools"),
             Some("mcp__sidekick,WebSearch,WebFetch,mcp__claude_ai_Gmail,mcp__claude_ai_Google_Calendar")
         );
         assert_eq!(value_of(&a, "--effort"), Some("low"));
         assert!(value_of(&a, "--append-system-prompt").unwrap().starts_with("You are Sidekick"));
-        for absent in ["--disallowedTools", "--model", "--resume"] {
+        for absent in ["--model", "--resume"] {
             assert!(!a.iter().any(|x| x == absent), "{absent} should not be passed");
         }
 
@@ -712,9 +753,11 @@ Next, review it."
         cfg.effort = "high".into();
         cfg.extra_allowed_tools = vec!["mcp__fs__read".into()];
         let a = claude_args(&cfg, mcp, Some("abc-123"));
-        assert_eq!(value_of(&a, "--tools"), Some(""), "no built-in tools at all with web off");
         assert_eq!(value_of(&a, "--allowedTools"), Some("mcp__sidekick,mcp__claude_ai_Google_Calendar,mcp__fs__read"));
-        assert_eq!(value_of(&a, "--disallowedTools"), Some("mcp__claude_ai_Gmail"));
+        let denied: Vec<&str> = value_of(&a, "--disallowedTools").unwrap().split(',').collect();
+        for tool in ["WebSearch", "WebFetch", "mcp__claude_ai_Gmail", "Bash"] {
+            assert!(denied.contains(&tool), "{tool} is denied with web and Gmail off");
+        }
         assert_eq!(value_of(&a, "--model"), Some("claude-haiku-5-5"));
         assert_eq!(value_of(&a, "--effort"), Some("high"));
         assert_eq!(value_of(&a, "--resume"), Some("abc-123"));

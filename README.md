@@ -124,8 +124,10 @@ port that other programs or web pages could reach.
 
 - No network server; the UI can only call Sidekick's own commands (Tauri capabilities), not the
   file system or shell. The content security policy only allows Sidekick's own scripts.
-- Claude Code gets only WebSearch and WebFetch as built-in tools: no shell, no file edits. Connector
-  tools are blocked until you allow them in Settings.
+- Claude Code runs in `dontAsk` mode: it uses only Sidekick's tools, web search and page reading, the
+  Gmail and Calendar connectors you switch on, and tools you approve in Settings. Anything else is
+  refused, never asked. Shell, file access and background agents are denied by name, which also wins
+  over any allow rule in your own Claude Code settings.
 - Links in chat, tasks and notifications open in your normal browser, never inside Sidekick.
 
 ## Config file
