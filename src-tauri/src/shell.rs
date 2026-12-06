@@ -20,6 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 
 const PANEL: (f64, f64) = (380.0, 580.0);
 const SETTINGS: (f64, f64) = (820.0, 600.0);
+const HUB: (f64, f64) = (1040.0, 680.0);
 
 /// A rectangle in the mascot window (CSS pixels) that should catch the mouse.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -251,6 +252,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         if open.split(',').any(|w| w == "settings") {
             open_settings(app);
         }
+        if open.split(',').any(|w| w == "hub") {
+            open_hub(app);
+        }
     }
     Ok(())
 }
@@ -304,25 +308,26 @@ pub fn toggle_panel(app: &AppHandle) {
     }
 }
 
-pub fn open_settings(app: &AppHandle) {
+/// Opens (or brings back) one of the big resizable windows: settings or the hub.
+fn open_page(app: &AppHandle, label: &str, page: &str, title: &str, size: (f64, f64), min: (f64, f64)) {
     // Check-then-build as one step: two calls at once (a double-click, tray + mascot) must
     // not both see "no window" and open two.
     static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one_at_a_time = OPENING.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(w) = win(app, "settings") {
+    if let Some(w) = win(app, label) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
         return;
     }
     let c = cfg(app);
-    let built = test_args(WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into())))
-        .title("Sidekick settings")
+    let built = test_args(WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into())))
+        .title(title)
         .decorations(false)
         .resizable(true)
         .theme(theme_of(&c))
-        .inner_size(SETTINGS.0, SETTINGS.1)
-        .min_inner_size(520.0, 420.0)
+        .inner_size(size.0, size.1)
+        .min_inner_size(min.0, min.1)
         .center()
         .build();
     if let Ok(w) = built {
@@ -330,8 +335,16 @@ pub fn open_settings(app: &AppHandle) {
     }
 }
 
-pub fn close_settings(app: &AppHandle) {
-    if let Some(w) = win(app, "settings") {
+pub fn open_settings(app: &AppHandle) {
+    open_page(app, "settings", "settings.html", "Sidekick settings", SETTINGS, (520.0, 420.0));
+}
+
+pub fn open_hub(app: &AppHandle) {
+    open_page(app, "hub", "hub.html", "Sidekick", HUB, (640.0, 420.0));
+}
+
+pub fn close_window(app: &AppHandle, label: &str) {
+    if let Some(w) = win(app, label) {
         let _ = w.close();
     }
 }
@@ -430,6 +443,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         app,
         &[
             &MenuItem::with_id(app, "chat", "Chat", true, none)?,
+            &MenuItem::with_id(app, "hub", "Task hub", true, none)?,
             &MenuItem::with_id(app, "settings", "Settings…", true, none)?,
             &PredefinedMenuItem::separator(app)?,
             &CheckMenuItem::with_id(app, "show_mascot", "Show mascot", true, c.mascot_visible, none)?,
@@ -471,6 +485,7 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         "chat" => open_panel(app),
         "settings" => open_settings(app),
+        "hub" => open_hub(app),
         "show_mascot" => {
             let _ = core.patch_settings(&json!({ "mascotVisible": !cfg(app).mascot_visible }));
         }
@@ -511,7 +526,7 @@ fn accelerator(s: &str) -> String {
 pub fn apply_config(app: &AppHandle, c: &Config) {
     let prev = shell(app).applied.clone();
     let theme = theme_of(c);
-    for l in ["mascot", "panel", "settings"] {
+    for l in ["mascot", "panel", "settings", "hub"] {
         if let Some(w) = win(app, l) {
             let _ = w.set_theme(theme);
         }

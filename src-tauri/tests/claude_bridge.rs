@@ -154,3 +154,22 @@ async fn one_message_at_a_time() {
     assert_eq!(text(&ev), "**Echo:** first");
     s.stop();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_summary_runs_apart_from_the_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, _rx) = session(dir.path(), Config::default());
+    let (task, _) = sidekick_lib::store::add_task(
+        dir.path(),
+        sidekick_lib::store::NewTask {
+            title: "Reply to Ana".into(),
+            source: Some("gmail".into()),
+            ..Default::default()
+        },
+    );
+    let prompt = sidekick_lib::claude::summary_prompt(&Config::default(), &task);
+    assert!(prompt.contains("App: gmail") && prompt.contains("Read only"));
+    assert_eq!(s.summarize(&prompt).await.unwrap(), "In short: Reply to Ana.");
+    assert!(!s.busy(), "the chat session was not used");
+    assert!(s.summarize("no task here").await.unwrap_err().contains("no task"), "errors carry Claude Code's message");
+}

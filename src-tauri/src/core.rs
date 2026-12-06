@@ -463,6 +463,18 @@ impl Core {
         self.push_tasks();
         t.ok_or_else(|| "no such task".into())
     }
+    /// The task's AI summary: the saved one, or a new one from a short Claude Code run.
+    pub async fn summarize_task(&self, id: &str, fresh: bool) -> Result<Task, String> {
+        let task = store::load_tasks(&self.dir).into_iter().find(|t| t.id == id).ok_or("no such task")?;
+        if !fresh && !task.summary.is_empty() {
+            return Ok(task);
+        }
+        let prompt = crate::claude::summary_prompt(&self.config(), &task);
+        let summary = self.claude.summarize(&prompt).await?;
+        let t = store::set_summary(&self.dir, id, &summary).ok_or("no such task")?;
+        self.push_tasks();
+        Ok(t)
+    }
     pub fn remove_task(&self, id: &str) -> bool {
         let r = store::remove_task(&self.dir, id);
         self.push_tasks();

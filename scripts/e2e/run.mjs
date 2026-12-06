@@ -137,6 +137,7 @@ const PAGES = {
   mascot: "mascot.html",
   panel: /\/\/tauri\.localhost\/(index\.html)?([?#].*)?$/,
   settings: "settings.html",
+  hub: "hub.html",
 };
 const ctx = {
   runId,
@@ -146,7 +147,7 @@ const ctx = {
   assert,
   sleep,
   waitFor,
-  /** A connection to one of the app's windows ("mascot", "panel", "settings"). */
+  /** A connection to one of the app's windows ("mascot", "panel", "settings", "hub"). */
   async win(name) {
     if (!windows[name]) windows[name] = await connect(port, PAGES[name], 30000);
     return windows[name];

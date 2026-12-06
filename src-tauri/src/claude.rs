@@ -132,7 +132,9 @@ struct Inner {
 }
 
 /// Arguments for a long-lived `claude -p` session with these settings.
-fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<String> {
+/// The tool and permission flags both the chat and the summaries use: Sidekick's own tools,
+/// the switched-on connectors and the tools the user approved. Never shell or file editing.
+fn tool_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
     let on = &cfg.integrations;
     // claude.ai connectors only work once connected on claude.ai. The system prompt
     // forbids sending/deleting anything unless the user asks in the chat.
@@ -144,6 +146,16 @@ fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<S
     allowed.extend(connectors.iter().filter(|c| c.0).map(|c| c.1.to_string()));
     allowed.extend(cfg.extra_allowed_tools.iter().cloned());
     let blocked: Vec<&str> = connectors.iter().filter(|c| !c.0).map(|c| c.1).collect();
+    let mut args = vec!["--mcp-config".into(), mcp_file.to_string_lossy().to_string()];
+    args.extend(["--tools".into(), if on.web { "WebSearch,WebFetch".into() } else { String::new() }]);
+    args.extend(["--allowedTools".into(), allowed.join(",")]);
+    if !blocked.is_empty() {
+        args.extend(["--disallowedTools".into(), blocked.join(",")]);
+    }
+    args
+}
+
+fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -158,14 +170,8 @@ fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<S
     .map(|s| s.to_string())
     .collect();
     args.push(system_prompt(cfg));
-    args.extend(["--mcp-config".into(), mcp_file.to_string_lossy().to_string()]);
-    // never shell or file editing from the mascot
-    args.extend(["--tools".into(), if on.web { "WebSearch,WebFetch".into() } else { String::new() }]);
-    args.extend(["--allowedTools".into(), allowed.join(",")]);
+    args.extend(tool_args(cfg, mcp_file));
     args.extend(["--effort".into(), cfg.effort.clone()]);
-    if !blocked.is_empty() {
-        args.extend(["--disallowedTools".into(), blocked.join(",")]);
-    }
     if let Some(m) = &cfg.model {
         args.extend(["--model".into(), m.clone()]);
     }
@@ -173,6 +179,48 @@ fn claude_args(cfg: &Config, mcp_file: &Path, session_id: Option<&str>) -> Vec<S
         args.extend(["--resume".into(), id.to_string()]);
     }
     args
+}
+
+/// The model task summaries run on: small and quick, apart from the chat's model.
+pub const SUMMARY_MODEL: &str = "haiku";
+
+/// Flags for a one-off task summary. The prompt goes on stdin; the answer is plain text.
+fn summary_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
+    let mut args: Vec<String> = ["-p", "--output-format", "text", "--model", SUMMARY_MODEL, "--max-turns", "4"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    args.extend(tool_args(cfg, mcp_file));
+    args
+}
+
+/// What a summary is asked from: the task, the user's language, and read-only rules.
+pub fn summary_prompt(cfg: &Config, task: &crate::store::Task) -> String {
+    let lang = if cfg.language.is_empty() { "the language of the task".to_string() } else { cfg.language.clone() };
+    let mut lines = vec![
+        "Summarize this to-do for the person who owns it, like a search engine's AI overview.".to_string(),
+        "If there is a link and a tool can read it (a connector for the app, or web page reading), open it first."
+            .into(),
+        "Reply with 2 to 4 short plain-text sentences: what it is, why it matters, and the next step. No preamble, no markdown.".into(),
+        format!("Write in {lang}."),
+        "Read only: never send, change, archive or delete anything.".into(),
+        String::new(),
+        format!("App: {}", task.source),
+        format!("Title: {}", task.title),
+    ];
+    if !task.notes.is_empty() {
+        lines.push(format!("Notes: {}", task.notes));
+    }
+    if !task.link.is_empty() {
+        lines.push(format!("Link: {}", task.link));
+    }
+    if let Some(due) = &task.due {
+        lines.push(format!("Due: {due}"));
+    }
+    lines.join(
+        "
+",
+    )
 }
 
 pub struct ClaudeSession {
@@ -215,6 +263,37 @@ impl ClaudeSession {
             }),
             events,
         })
+    }
+
+    /// One task summary from a separate, short-lived Claude Code run, so the chat is untouched.
+    pub async fn summarize(&self, prompt: &str) -> Result<String, String> {
+        use tokio::io::AsyncWriteExt;
+        let path = self.claude_path.clone().ok_or("Claude Code isn't installed (couldn't find `claude`).")?;
+        let cfg = self.inner.lock().unwrap().config.clone();
+        if !self.mcp_file.exists() {
+            // The chat writes this file when it starts; write it here only if it never has.
+            self.write_mcp_config(&cfg).map_err(|e| e.to_string())?;
+        }
+        let mut cmd = proc::command(&path);
+        cmd.args(summary_args(&cfg, &self.mcp_file))
+            .current_dir(&self.work_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("Couldn't start Claude Code: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(prompt.as_bytes()).await.map_err(|e| e.to_string())?;
+        }
+        let out = tokio::time::timeout(std::time::Duration::from_secs(90), child.wait_with_output())
+            .await
+            .map_err(|_| "The summary took too long".to_string())?
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !out.status.success() || text.is_empty() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect::<String>();
+            return Err(if err.is_empty() { "Claude Code gave no summary".into() } else { err });
+        }
+        Ok(text)
     }
 
     /// The Claude Code session to resume (saved so a restart continues the conversation).
