@@ -40,7 +40,7 @@ fn tools(disabled: &HashSet<String>) -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "title": { "type": "string", "minLength": 1, "description": "Short, action-first, e.g. 'Review PR #12 in portfolio'" },
-                    "source": { "type": "string", "enum": store::SOURCES, "description": "Where it came from" },
+                    "source": { "type": "string", "description": format!("The app it came from: {}, or the name of the MCP server or connector it came from, e.g. notion or linear", store::BUILT_IN_APPS.join(", ")) },
                     "link": { "type": "string", "description": "URL to open the item" },
                     "notes": { "type": "string", "description": "One line of context" },
                     "due": { "type": "string", "description": "ISO 8601 datetime if there is a deadline" }

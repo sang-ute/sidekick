@@ -81,6 +81,13 @@ pub fn system_prompt(cfg: &Config) -> String {
     if on.youtube {
         sync.push("- youtube_latest: add one task per new video worth watching (source youtube, with link).".into());
     }
+    if !cfg.mcp_servers.is_empty() {
+        sync.push(format!(
+            "- The user's own MCP servers ({}): if one has an inbox, mentions, assigned issues or to-dos, add a task for each item that needs them (source = that server's name, with link).",
+            cfg.mcp_servers.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    sync.push("- Any other connected app (a claude.ai connector such as Notion or Slack): the same, with source = the app's name.".into());
     sync.push("- Finish with a 2-4 line summary: what's new and the most important thing to do first.".into());
     let lang = if cfg.language.is_empty() {
         "Reply in the language the user writes in.".to_string()
@@ -548,6 +555,8 @@ mod tests {
         assert!(p.contains("Always reply in Vietnamese."));
         assert!(p.contains("one to three short lines"));
         assert!(p.contains("The user's own MCP servers: fs."));
+        assert!(p.contains("The user's own MCP servers (fs): if one has an inbox"), "sync covers custom servers");
+        assert!(p.contains("source = that server's name"));
         assert!(p.contains("create_reminder") && p.contains("add_task"), "reminders and tasks are always available");
     }
 

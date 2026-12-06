@@ -90,6 +90,9 @@ fn tasks_round_trip() {
     assert_eq!(again["task"]["id"], id.as_str());
 
     m.ok("add_task", json!({ "title": "Email professor", "source": "gmail" }));
+    let notion = m.ok("add_task", json!({ "title": "Fill in the sprint doc", "source": "claude.ai Notion" }));
+    assert_eq!(notion["task"]["source"], "notion", "a task from any app keeps its app");
+    m.ok("delete_task", json!({ "id": notion["task"]["id"] }));
     assert!(m.err("add_task", json!({ "title": "" })).contains("title is required"));
     assert_eq!(m.ok("list_tasks", json!({}))["tasks"].as_array().unwrap().len(), 2);
 

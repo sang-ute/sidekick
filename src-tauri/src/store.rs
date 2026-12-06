@@ -7,7 +7,31 @@ use crate::files::{iso_from_ms, new_id, now_iso, parse_ms, read_json, update_jso
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const SOURCES: [&str; 6] = ["me", "gmail", "github", "youtube", "calendar", "other"];
+/// The apps Sidekick knows by name. A task's `source` can also be any other app id, such as the
+/// name of one of the user's MCP servers, so a task from Notion stays under Notion.
+pub const BUILT_IN_APPS: [&str; 6] = ["me", "gmail", "github", "youtube", "calendar", "other"];
+
+/// An app id: a lowercase slug of up to 32 characters. A claude.ai connector name like
+/// "claude.ai Linear" becomes "linear", the same app as a local Linear server.
+pub fn app_id(raw: &str) -> String {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("claude.ai ").unwrap_or(raw);
+    let mut id = String::new();
+    for c in raw.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            id.push(c);
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    let id: String = id.chars().take(32).collect();
+    let id = id.trim_end_matches('-');
+    if id.is_empty() {
+        "other".into()
+    } else {
+        id.into()
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +52,10 @@ pub struct Task {
     pub created_at: String,
     #[serde(default)]
     pub done_at: Option<String>,
+    /// A short AI summary, written when the task's details are first opened. Cleared when the
+    /// title changes, so it never describes an older version of the task.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub summary: String,
 }
 fn me() -> String {
     "me".into()
@@ -84,17 +112,17 @@ pub fn add_task(dir: &Path, input: NewTask) -> (Task, bool) {
                 return (dup.clone(), true);
             }
         }
-        let source = input.source.unwrap_or_else(me);
         let task = Task {
             id: new_id(6),
             title: trunc(&input.title, 200),
             notes: trunc(&input.notes.unwrap_or_default(), 500),
-            source: if SOURCES.contains(&source.as_str()) { source } else { "other".into() },
+            source: input.source.as_deref().map_or_else(me, app_id),
             link: if is_http(&link) { link.clone() } else { String::new() },
             due: input.due.as_deref().and_then(parse_ms).map(iso_from_ms),
             done: false,
             created_at: now_iso(),
             done_at: None,
+            summary: String::new(),
         };
         list.push(task.clone());
         (task, false)
@@ -109,8 +137,19 @@ pub fn update_task(dir: &Path, id: &str, done: Option<bool>, title: Option<&str>
             t.done_at = if d { Some(now_iso()) } else { None };
         }
         if let Some(title) = title.map(str::trim).filter(|s| !s.is_empty()) {
+            if t.title != trunc(title, 200) {
+                t.summary.clear();
+            }
             t.title = trunc(title, 200);
         }
+        Some(t.clone())
+    })
+}
+
+pub fn set_summary(dir: &Path, id: &str, summary: &str) -> Option<Task> {
+    update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
+        let t = list.iter_mut().find(|t| t.id == id)?;
+        t.summary = trunc(summary.trim(), 1000);
         Some(t.clone())
     })
 }
@@ -227,7 +266,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(c.source, "other");
+        assert_eq!(c.source, "weird", "any app id is kept, so a task from a new integration keeps its app");
         assert_eq!(c.link, "");
         assert!(update_task(&d, &a.id, Some(true), None).unwrap().done);
         assert!(remove_task(&d, &c.id));
@@ -249,6 +288,31 @@ mod tests {
         assert_eq!(left.len(), 2);
         let daily = left.iter().find(|r| r.text == "daily").unwrap();
         assert!(parse_ms(&daily.due_at).unwrap() > now);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn app_ids_are_normalized_slugs() {
+        assert_eq!(app_id("Notion"), "notion");
+        assert_eq!(app_id("claude.ai Linear"), "linear");
+        assert_eq!(app_id("my server_2"), "my-server-2");
+        assert_eq!(app_id("  "), "other");
+        assert_eq!(app_id("<script>"), "script");
+        assert_eq!(app_id(&"x".repeat(80)).len(), 32);
+    }
+
+    #[test]
+    fn summaries_are_kept_until_the_task_changes() {
+        let d = tmp("summary");
+        let (t, _) =
+            add_task(&d, NewTask { title: "Reply to Ana".into(), source: Some("gmail".into()), ..Default::default() });
+        assert_eq!(t.summary, "");
+        let s = set_summary(&d, &t.id, "Ana asks to move the meeting to Friday.").unwrap();
+        assert_eq!(s.summary, "Ana asks to move the meeting to Friday.");
+        assert_eq!(load_tasks(&d)[0].summary, s.summary, "saved");
+        assert_eq!(update_task(&d, &t.id, Some(true), None).unwrap().summary, s.summary, "ticking off keeps it");
+        assert_eq!(update_task(&d, &t.id, None, Some("Reply to Ana today")).unwrap().summary, "", "renaming clears it");
+        assert!(set_summary(&d, "missing", "x").is_none());
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -296,6 +360,7 @@ mod tests {
             done,
             created_at: now_iso(),
             done_at: done.then(|| iso_from_ms(now - done_ago_days * 86_400_000)),
+            summary: String::new(),
         };
         write_json(&tasks_file(&d), &[task("open", false, 0), task("recent", true, 2), task("old", true, 9)]).unwrap();
         prune_tasks(&d);

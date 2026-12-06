@@ -282,8 +282,9 @@ impl Core {
     }
 
     fn sync_prompt(&self) -> String {
-        let on = self.config().integrations;
-        let parts: Vec<&str> = [
+        let cfg = self.config();
+        let on = cfg.integrations;
+        let mut parts: Vec<String> = [
             (on.github, "my GitHub inbox"),
             (on.gmail, "my Gmail if it's connected"),
             (on.calendar, "my Google Calendar if it's connected"),
@@ -291,8 +292,9 @@ impl Core {
         ]
         .iter()
         .filter(|p| p.0)
-        .map(|p| p.1)
+        .map(|p| p.1.to_string())
         .collect();
+        parts.extend(cfg.mcp_servers.keys().map(|k| format!("my {k}")));
         let what = if parts.is_empty() { "my task board".to_string() } else { parts.join(", ") };
         format!("Sync now: check {what}. Put what I need to act on onto the task board (skip anything already there), then give me a short summary.")
     }
