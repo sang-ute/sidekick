@@ -1,6 +1,6 @@
 [package]
 name = "sidekick"
-version = "1.1.0"
+version = "2.0.0"
 description = "A cute desktop mascot that runs on your own Claude Code"
 authors = ["sang-ute"]
 edition = "2021"
