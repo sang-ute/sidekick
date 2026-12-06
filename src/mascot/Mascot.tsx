@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { api, shell } from "../lib/api";
 import { appInfo } from "../lib/apps";
+import { Icon, type IconName } from "../lib/icons";
 import { ago, applyTheme, until } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
 import type { Config, Reminder, SidekickNotification, Task } from "../lib/types";
@@ -10,7 +11,7 @@ import type { Config, Reminder, SidekickNotification, Task } from "../lib/types"
 const MOODS = ["idle", "thinking", "fetching", "talking", "happy", "alert", "sad", "sleeping"] as const;
 type Mood = (typeof MOODS)[number];
 const FETCH_TOOL = /github|youtube|gmail|calendar|claude_ai|web|fetch|search/i;
-const KIND_ICON: Record<string, string> = { reminder: "⏰", sync: "🔄", task: "📌", error: "⚠️", info: "💡" };
+const KIND_ICON: Record<string, IconName> = { reminder: "bell", sync: "refresh", task: "pin", error: "alert", info: "info" };
 const SCALE: Record<string, number> = { small: 0.8, medium: 1, large: 1.25 };
 const DEFAULTS = { sleepAfterMinutes: 10, notifier: { autoShow: true, hideAfterSeconds: 12 } };
 
@@ -156,7 +157,7 @@ export function Mascot() {
       setTasks([{ id: "a", done: false }, { id: "b", done: false }, { id: "c", done: false }, { id: "d", done: true }] as Task[]);
       setReminders([{ id: "r1", text: "Stand up and stretch", dueAt: iso(25 * min), repeat: "none", createdAt: iso(0) }]);
       setNotifications([
-        { id: "n1", kind: "reminder", title: "Drink some water 💧", body: "Reminder you set at 14:05", link: "", at: iso(-2 * min) },
+        { id: "n1", kind: "reminder", title: "Drink some water", body: "Reminder you set at 14:05", link: "", at: iso(-2 * min) },
         { id: "n2", kind: "sync", title: "Sync done: 3 new tasks", body: "2 GitHub issues, 1 email needs a reply", link: "", at: iso(-18 * min) },
         { id: "n3", kind: "task", title: "Review PR #12 in portfolio-website", body: "GitHub · review requested", link: "https://github.com/", at: iso(-40 * min) },
         { id: "n4", kind: "error", title: "Gmail isn't connected", body: "Connect it at claude.ai → Settings → Connectors", link: "", at: iso(-3 * 60 * min) },
@@ -167,7 +168,7 @@ export function Mascot() {
       }
       return undefined;
     }
-    const greet = window.setTimeout(() => ctl.setLine("Hi! Click me to chat, drag me anywhere, hover for your dashboard. 👋", { show: true, ms: 8000 }), 800);
+    const greet = window.setTimeout(() => ctl.setLine("Hi! Click me to chat, drag me anywhere, hover for your dashboard.", { show: true, ms: 8000 }), 800);
     const unsubscribe = subscribe({
       hello: (h) => {
         ctl.applyConfig(h.config);
@@ -214,12 +215,12 @@ export function Mascot() {
         ctl.setMood("sad", 4000);
         if (!r.panelOpen) {
           const m = msg || "Something went wrong.";
-          ctl.setLine(`⚠️ ${m.length > 120 ? m.slice(0, 117) + "…" : m}`, { show: true });
+          ctl.setLine(m.length > 120 ? m.slice(0, 117) + "…" : m, { show: true });
         }
       },
       reminder: (rem) => {
         ctl.setMood("alert", 15000);
-        ctl.setLine(`⏰ ${rem.text}`, { show: true });
+        ctl.setLine(`Reminder: ${rem.text}`, { show: true });
       },
       status: (s) => { if (s.state === "missing") ctl.setMood("sad"); },
     });
@@ -338,18 +339,18 @@ export function Mascot() {
           </svg>
           <strong className="n-name">Sidekick</strong>
           <span className="n-status">{nStatus}</span>
-          <button className="n-icon" type="button" title="Settings" aria-label="Settings" onClick={() => { ctl.hideNotifier(); void shell.openSettings(); }}>⚙</button>
-          <button className="n-icon" type="button" title="Hide" aria-label="Hide" onClick={() => ctl.hideNotifier()}>×</button>
+          <button className="n-icon" type="button" title="Settings" aria-label="Settings" onClick={() => { ctl.hideNotifier(); void shell.openSettings(); }}><Icon name="gear" size={14} /></button>
+          <button className="n-icon" type="button" title="Hide" aria-label="Hide" onClick={() => ctl.hideNotifier()}><Icon name="close" size={14} /></button>
         </header>
 
         <p className="n-line" hidden={lineHidden}>{line}</p>
 
         <div className="n-stats">
           <button className="chip" type="button" title={perApp ? `Open the task hub: ${perApp}` : "Open the task hub"} onClick={() => { ctl.hideNotifier(); void shell.openHub(); }}>
-            📌 <b>{openCount}</b> <span>{openCount === 1 ? "task" : "tasks"}</span>
+            <Icon name="list" size={12} /><b>{openCount}</b> <span>{openCount === 1 ? "task" : "tasks"}</span>
           </button>
-          <span className="chip" title="Next reminder">⏰ <b>{nextReminder ? until(nextReminder) : "none"}</b></span>
-          <span className="chip" title="Last sync">🔄 <b>{lastSync ? ago(lastSync.at) : "never"}</b></span>
+          <span className="chip" title="Next reminder"><Icon name="bell" size={12} /><b>{nextReminder ? until(nextReminder) : "none"}</b></span>
+          <span className="chip" title="Last sync"><Icon name="refresh" size={12} /><b>{lastSync ? ago(lastSync.at) : "never"}</b></span>
         </div>
 
         <ul className="n-list">
@@ -358,7 +359,7 @@ export function Mascot() {
             const hasLink = typeof n.link === "string" && /^https?:\/\//.test(n.link);
             const content = (
               <>
-                <span className="n-ico">{KIND_ICON[n.kind] || KIND_ICON.info}</span>
+                <span className="n-ico"><Icon name={KIND_ICON[n.kind] || KIND_ICON.info} size={14} /></span>
                 <span className="n-text">
                   <span className="n-title">{n.title || ""}</span>
                   {n.body && <span className="n-body">{n.body}</span>}
@@ -373,7 +374,7 @@ export function Mascot() {
                 ) : (
                   <button className="n-row" type="button" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>{content}</button>
                 )}
-                <button className="n-x" type="button" title="Dismiss" onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(n.id); }}>×</button>
+                <button className="n-x" type="button" title="Dismiss" onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismiss(n.id); }}><Icon name="close" size={12} /></button>
                 {n.kind === "reminder" && (
                   <div className="n-snooze">
                     <span>Snooze</span>

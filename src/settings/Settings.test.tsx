@@ -42,7 +42,7 @@ describe("Settings", () => {
     const { core, user, config: saved } = await open();
     await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(core.called("settings_patch")[0].args).toEqual({ patch: { theme: "dark" } });
-    await waitFor(() => expect(toast().textContent).toBe("Saved ✓"));
+    await waitFor(() => expect(toast().textContent).toBe("Saved"));
     expect(saved().theme).toBe("dark");
     expect(screen.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
     expect(document.documentElement.dataset.theme).toBe("dark");

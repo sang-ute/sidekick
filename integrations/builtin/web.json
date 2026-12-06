@@ -3,7 +3,7 @@
   "id": "web",
   "name": "Web search & fetch",
   "description": "Lets Claude look things up online.",
-  "icon": "🔎",
+  "icon": "W",
   "color": "#0f9d58",
   "connect": { "claudeCode": ["WebSearch", "WebFetch"] }
 }

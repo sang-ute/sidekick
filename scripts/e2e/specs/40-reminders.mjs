@@ -28,7 +28,7 @@ export default (test) => {
       // Due in 10 s, so it can't fire before the chat window below is closed: the bubble
       // only pops up when the chat isn't open beside the mascot.
       const msgs = await chat(ctx, `remind me in 10s: ${text}`);
-      assert.ok(msgs.some((m) => m.text === "⏰ setting a reminder…"), JSON.stringify(msgs));
+      assert.ok(msgs.some((m) => m.text === "Setting a reminder…"), JSON.stringify(msgs));
       await ctx.invoke("close_panel");
       const m = await ctx.win("mascot");
       // The scheduler checks every 15 seconds.
@@ -39,7 +39,7 @@ export default (test) => {
       assert.match(await m.eval(`document.getElementById("pet").className`), /\balert\b/, "the mascot rings its bell");
       assert.ok(await m.visible("#notifier"), "the notifier pops up");
       const p = await ctx.win("panel");
-      assert.ok((await p.texts(".log .msg.note")).includes(`⏰ ${text}`), "noted in the chat");
+      assert.ok((await p.texts(".log .msg.note")).includes(`Reminder: ${text}`), "noted in the chat");
       assert.equal((ctx.readData("reminders.json") || []).length, 0, "one-off reminders are removed after firing");
     },
     { fakeOnly: true },

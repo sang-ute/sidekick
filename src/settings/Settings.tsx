@@ -5,17 +5,18 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import { api, shell } from "../lib/api";
 import { applyTheme } from "../lib/dom";
 import { subscribe } from "../lib/events";
+import { Icon, type IconName } from "../lib/icons";
 import { BUILTIN, CATALOG, isOn, parseManifest } from "../lib/integrations";
 import type { Config, Connector, Info, Manifest, McpServerConfig, Options } from "../lib/types";
 import { keyError, nameError, parseMcpSnippet, type NamedServer } from "./mcpImport";
 
 type Tab = "general" | "ai" | "connections" | "mascot" | "about";
-const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: "general", icon: "⚙️", label: "General" },
-  { id: "ai", icon: "✨", label: "AI & account" },
-  { id: "connections", icon: "🔌", label: "Connections" },
-  { id: "mascot", icon: "🫧", label: "Mascot & alerts" },
-  { id: "about", icon: "ℹ️", label: "About" },
+const TABS: { id: Tab; icon: IconName; label: string }[] = [
+  { id: "general", icon: "sliders", label: "General" },
+  { id: "ai", icon: "bot", label: "AI & account" },
+  { id: "connections", icon: "plug", label: "Connections" },
+  { id: "mascot", icon: "smile", label: "Mascot & alerts" },
+  { id: "about", icon: "info", label: "About" },
 ];
 const session = {
   get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -185,7 +186,7 @@ export function Settings() {
     const run = queue.current.then(async () => {
       try {
         setConfig(await api.patchSettings(partial));
-        showToast("Saved ✓");
+        showToast("Saved");
         return true;
       } catch (e) {
         if (prev) setConfig(prev);
@@ -235,7 +236,7 @@ export function Settings() {
       try {
         setInfo(await api.info());
         setInfoError(null);
-        if (announce) showToast("Refreshed ✓");
+        if (announce) showToast("Refreshed");
       } catch (e) {
         if (!quiet) { setInfo(null); setInfoError((e as Error).message); }
       } finally {
@@ -330,7 +331,7 @@ export function Settings() {
       const now = JSON.stringify(infoRef.current?.claude?.auth || null);
       if (now !== before || tries >= 24) {
         clearInterval(pollTimer.current);
-        if (now !== before && infoRef.current?.claude?.auth?.loggedIn) showToast("Signed in ✓");
+        if (now !== before && infoRef.current?.claude?.auth?.loggedIn) showToast("Signed in");
       }
     }, 5000);
   };
@@ -468,7 +469,7 @@ export function Settings() {
       {items.map((item) => (
         <span key={item} className="chip">
           <span>{item}</span>
-          <button type="button" aria-label={`Remove ${item}`} onClick={() => onRemove(item)}>✕</button>
+          <button type="button" aria-label={`Remove ${item}`} onClick={() => onRemove(item)}><Icon name="close" size={12} /></button>
         </span>
       ))}
     </div>
@@ -495,7 +496,7 @@ export function Settings() {
     ].join("\n");
   };
   const copyDiagnostics = async () => {
-    try { await navigator.clipboard.writeText(diagnostics()); showToast("Diagnostics copied ✓"); }
+    try { await navigator.clipboard.writeText(diagnostics()); showToast("Diagnostics copied"); }
     catch { showToast("Couldn't copy to the clipboard", "err"); }
   };
 
@@ -515,14 +516,9 @@ export function Settings() {
   return (
     <>
       <header className="titlebar" data-tauri-drag-region="deep">
-        <div className="brand">
-          <svg className="sparkle" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 1 Q13.7 10.3 23 12 Q13.7 13.7 12 23 Q10.3 13.7 1 12 Q10.3 10.3 12 1Z" />
-          </svg>
-          <span>Sidekick settings</span>
-        </div>
+        <div className="brand">Settings</div>
         <span className="conn" role="status" aria-live="polite" />
-        <button className="win-close" type="button" aria-label="Close settings" title="Close (Esc)" onClick={() => { flushPending(); void shell.closeSettings(); }}>✕</button>
+        <button className="win-close" type="button" aria-label="Close settings" title="Close (Esc)" onClick={() => { flushPending(); void shell.closeSettings(); }}><Icon name="close" /></button>
       </header>
 
       <div className="layout">
@@ -540,7 +536,7 @@ export function Settings() {
               onClick={() => showTab(t.id)}
               onKeyDown={(e) => onTabKey(e, t.id)}
             >
-              <span aria-hidden="true">{t.icon}</span> {t.label}
+              <Icon name={t.icon} /> {t.label}
             </button>
           ))}
         </div>
@@ -631,7 +627,7 @@ export function Settings() {
                     {!info ? infoError || "" : !claude?.found ? "Install Claude Code, then run claude once in a terminal." : signedIn ? methodLabel(auth!) : "Sign in so Sidekick can use Claude."}
                   </div>
                 </div>
-                <button type="button" className="btn ghost small" onClick={() => loadInfo(true)}>↻ Refresh</button>
+                <button type="button" className="btn ghost small" onClick={() => loadInfo(true)}><Icon name="refresh" size={14} />Refresh</button>
               </div>
               <dl className="details">
                 {!info && !infoError && <Skeleton />}
@@ -694,7 +690,7 @@ export function Settings() {
                   </div>
                 </div>
                 <div className="restart-note">
-                  <span>↻ Claude Code restarts when you change these.</span>
+                  <span>Claude Code restarts when you change these.</span>
                   <button type="button" className="btn small" onClick={() => post(() => api.claudeRestart(), "Claude Code is restarting…")}>Restart Claude Code</button>
                 </div>
               </>
@@ -716,7 +712,7 @@ export function Settings() {
                     if (b.id === "github") {
                       const gh = info?.github;
                       side = !gh ? <Pill>Checking…</Pill>
-                        : !gh.installed ? <><Pill kind="warn">gh not installed</Pill><a className="link" href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">Get GitHub CLI ↗</a></>
+                        : !gh.installed ? <><Pill kind="warn">gh not installed</Pill><a className="link" href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">Get GitHub CLI</a></>
                         : !gh.loggedIn ? <><Pill kind="warn">Signed out</Pill><button type="button" className="btn small" onClick={async () => {
                             if (await post(() => api.githubLogin(), "Finish signing in in the terminal that just opened, then press Refresh on the AI tab.")) setTimeout(() => loadInfo(false, true), 15000);
                           }}>Sign in to GitHub</button></>
@@ -735,7 +731,7 @@ export function Settings() {
                     }
                     return (
                       <div key={b.id} className={`item${enabled ? "" : " off"}`}>
-                        <div className="ic" aria-hidden="true">{b.icon}</div>
+                        <div className="ic tinted" aria-hidden="true" style={{ "--preset": b.color } as CSSProperties}>{b.icon}</div>
                         <div className="main"><div className="name">{b.name}</div><div className="desc">{b.description}</div></div>
                         <div className="side">
                           {side}
@@ -751,7 +747,7 @@ export function Settings() {
                 <p className="sub">Loaded by Claude Code from your account and settings.</p>
                 <div className="card list">
                   {!info && !liveConnectors ? (
-                    <div className="item"><div className="ic">⏳</div><div className="main"><Skeleton widths={["w40", "w60"]} /></div><div className="side" /></div>
+                    <div className="item"><div className="ic" /><div className="main"><Skeleton widths={["w40", "w60"]} /></div><div className="side" /></div>
                   ) : connectors().length === 0 ? (
                     <div className="empty-line">
                       {infoError ? `Couldn't load connectors: ${infoError}` : "No connectors yet."}
@@ -762,7 +758,7 @@ export function Settings() {
                       const isClaudeAi = cn.source === "claudeai" || cn.name.startsWith("claude.ai ");
                       return (
                         <div key={cn.name} className="item">
-                          <div className="ic" aria-hidden="true">{isClaudeAi ? "☁️" : "🧩"}</div>
+                          <div className="ic" aria-hidden="true"><Icon name={isClaudeAi ? "cloud" : "server"} /></div>
                           <div className="main">
                             <div className="name">{cn.name.replace(/^claude\.ai /, "")}</div>
                             <div className="desc">{isClaudeAi ? "claude.ai connector" : (c.mcpServers || {})[cn.name] ? "Sidekick custom server" : "Claude Code MCP server"}</div>
@@ -778,7 +774,7 @@ export function Settings() {
                 </div>
 
                 <h2>Integrations</h2>
-                <p className="sub">Services added from a manifest: they bring their own read-only tools and what to check when syncing. <a className="link" href="https://github.com/sang-ute/sidekick/blob/master/docs/integrations.md" target="_blank" rel="noopener noreferrer">Write your own ↗</a></p>
+                <p className="sub">Services added from a manifest: they bring their own read-only tools and what to check when syncing. <a className="link" href="https://github.com/sang-ute/sidekick/blob/master/docs/integrations.md" target="_blank" rel="noopener noreferrer">Write your own</a></p>
                 <div className="card list" aria-label="Your integrations" role="list">
                   {Object.keys(c.addedIntegrations).length === 0 ? (
                     <div className="empty-line" role="listitem">None yet. Pick one below, or paste a manifest under Add server.</div>
@@ -796,7 +792,7 @@ export function Settings() {
                           <div className="side">
                             {live && <StatusPill status={live.status} />}
                             {live?.status === "needs-auth" && <button type="button" className="btn small" onClick={() => mcpLogin(live.name)}>Authorize</button>}
-                            {m.docs && <a className="link" href={m.docs} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} docs`}>Docs ↗</a>}
+                            {m.docs && <a className="link" href={m.docs} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} docs`}>Docs</a>}
                             <Switch label={`Use ${m.name}`} title={enabled ? `Turn off ${m.name}` : `Turn on ${m.name}`} checked={enabled}
                               onChange={(v) => save({ integrations: { ...c.integrations, [m.id]: v } })} />
                             <button type="button" className="btn small danger" onClick={() => removeIntegration(m)}>Remove</button>
@@ -817,7 +813,7 @@ export function Settings() {
                             <span className="name">{p.name}{has && <span className="tag accent">added</span>}</span>
                             <span className="desc">{p.description}</span>
                           </button>
-                          {p.docs && <a className="link" href={p.docs} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} docs`}>Docs ↗</a>}
+                          {p.docs && <a className="link" href={p.docs} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} docs`}>Docs</a>}
                         </li>
                       );
                     })}
@@ -835,7 +831,7 @@ export function Settings() {
                       const live = connectors().find((x) => x.name === name);
                       return (
                         <div key={name} className="item">
-                          <div className="ic" aria-hidden="true">{s.type === "http" ? "🌐" : "🧩"}</div>
+                          <div className="ic" aria-hidden="true"><Icon name={s.type === "http" ? "globe" : "server"} /></div>
                           <div className="main">
                             <div className="name">
                               {name}
@@ -1013,7 +1009,7 @@ export function Settings() {
                 </div>
 
                 <div className="card tip">
-                  <span className="tip-ic" aria-hidden="true">🎨</span>
+                  <span className="tip-ic" aria-hidden="true"><Icon name="palette" size={20} /></span>
                   <div>
                     <div className="label">Custom look<small>Put an image named <code>mascot.png</code>, <code>mascot.gif</code> or <code>mascot.webp</code> (about 120×120, transparent background) in the data folder, then restart Sidekick.</small></div>
                     <button type="button" className="btn small" onClick={() => openTarget("dataFolder")}>Open data folder</button>

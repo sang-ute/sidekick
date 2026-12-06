@@ -71,7 +71,7 @@ export default (test) => {
     const { assert, waitFor } = ctx;
     const before = ctx.readData("config.json")?.addedIntegrations || {};
     const manifest = {
-      sidekick: 1, id: "intercom", name: "Intercom", icon: "💬", color: "#1f8ded",
+      sidekick: 1, id: "intercom", name: "Intercom", icon: "IC", color: "#1f8ded",
       connect: { mcp: { type: "http", url: "https://mcp.intercom.test/mcp" } },
       readTools: ["search", "fetch"], sync: "Find open conversations assigned to me.",
     };
@@ -90,7 +90,7 @@ export default (test) => {
       assert.equal(ctx.readData("config.json").addedIntegrations.intercom.name, "Intercom");
       const h = await ctx.win("hub");
       await waitFor(() => h.eval(`!!${appButton("Intercom")}`), { what: "Intercom in the app list" });
-      assert.equal(await h.eval(`${appButton("Intercom")}.querySelector(".hub-badge").textContent`), "💬");
+      assert.equal(await h.eval(`${appButton("Intercom")}.querySelector(".badge").textContent`), "IC");
       await waitFor(() => ctx.readData("mcp.json")?.mcpServers?.intercom, { what: "Intercom's server in Claude Code's MCP config" });
       assert.equal(ctx.readData("mcp.json").mcpServers.intercom.url, "https://mcp.intercom.test/mcp");
     } finally {

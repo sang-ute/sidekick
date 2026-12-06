@@ -3,7 +3,7 @@
   "id": "notion",
   "name": "Notion",
   "description": "Search and read your pages and databases, and find to-dos assigned to you.",
-  "icon": "📓",
+  "icon": "N",
   "color": "#5f5f5f",
   "connect": { "mcp": { "type": "http", "url": "https://mcp.notion.com/mcp" } },
   "readTools": ["notion-search", "notion-fetch", "notion-get-users", "notion-get-self"],

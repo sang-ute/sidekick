@@ -3,7 +3,7 @@
   "id": "gmail",
   "name": "Gmail",
   "description": "Finds mail that needs a reply. Uses your claude.ai Gmail connector.",
-  "icon": "✉️",
+  "icon": "GM",
   "color": "#d93025",
   "connect": { "connector": "Gmail" },
   "readTools": ["*"],

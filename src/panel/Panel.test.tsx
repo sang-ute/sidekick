@@ -88,8 +88,8 @@ describe("Panel: task board", () => {
     const links = board().querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("https://github.com/me/app/pull/1");
-    expect(screen.getByText("🐙 GitHub")).toBeTruthy();
-    expect(screen.getByText("📓 Notion"), "a task from any app is labelled with its app").toBeTruthy();
+    expect(screen.getByText("GitHub")).toBeTruthy();
+    expect(screen.getByText("Notion"), "a task from any app is labelled with its app").toBeTruthy();
   });
 
   it("shows sync errors in the chat log", async () => {
@@ -126,7 +126,7 @@ describe("Panel: chat", () => {
     await core.send("done", null);
     expect(messages().slice(1)).toEqual([
       "user: line one\nline two",
-      "note: 📌 pinning a task…",
+      "note: Pinning a task…",
       "bot md: Pinned it.",
     ]);
     expect(box.disabled).toBe(false);

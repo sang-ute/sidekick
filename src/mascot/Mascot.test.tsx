@@ -70,7 +70,7 @@ describe("Mascot", () => {
     await core.send("reminder", reminder({ text: "Drink water" }));
     expect(pet().className).toContain("alert");
     expect(card().hidden).toBe(false);
-    expect(within(card()).getByText("⏰ Drink water")).toBeTruthy();
+    expect(within(card()).getByText("Reminder: Drink water")).toBeTruthy();
   });
 
   it("lists notifications, opens web links, and clears or dismisses them", async () => {

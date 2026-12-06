@@ -22,9 +22,9 @@ const look = (m: Manifest): Look => ({ label: m.name, icon: m.icon || m.name.cha
 const KNOWN: Record<string, Look> = {
   ...Object.fromEntries([...CATALOG, ...BUILTIN].map((m) => [m.id, look(m)])),
   calendar: { ...look(BUILTIN.find((m) => m.id === "calendar")!), label: "Calendar" },
-  me: { label: "My tasks", icon: "✏️", color: "#2f7fd8" },
-  jira: { label: "Jira", icon: "🧩", color: "#0c66e4" },
-  other: { label: "Other", icon: "📎", color: "#7a8796" },
+  me: { label: "My tasks", icon: "Me", color: "#2a6fdb" },
+  jira: { label: "Jira", icon: "J", color: "#0c66e4" },
+  other: { label: "Other", icon: "O", color: "#7a766e" },
 };
 let added: Record<string, Look> = {};
 
