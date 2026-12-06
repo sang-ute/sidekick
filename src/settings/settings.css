@@ -394,3 +394,7 @@ textarea.input { resize: vertical; width: 100%; }
 
 /* React mounts into #root; make it invisible to layout so the page is laid out as before. */
 #root { display: contents; }
+
+/* ---------- added integrations ---------- */
+.ic.tinted { background: color-mix(in srgb, var(--preset) 18%, transparent); }
+.preset-pick:disabled { cursor: default; opacity: 1; }
