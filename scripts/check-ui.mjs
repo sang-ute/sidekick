@@ -32,7 +32,8 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 for (const file of files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes(`${join("src", "test")}`))) {
   const rel = relative(root, file).replaceAll("\\", "/");
   readFileSync(file, "utf8").split("\n").forEach((line, i) => {
-    if (EMOJI.test(line.replace(/\/\/.*$/, ""))) {
+    const comment = line.indexOf("//");
+    if (EMOJI.test(comment < 0 ? line : line.slice(0, comment))) {
       errors.push(`${rel}:${i + 1}: an emoji in the UI. Use <Icon name="…" /> from src/lib/icons.tsx (add a path there if none fits), or plain words.`);
     }
   });
