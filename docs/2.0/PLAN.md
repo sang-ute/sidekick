@@ -1,0 +1,70 @@
+# Sidekick 2.0: plan and decision trail
+
+Goal: make Sidekick an all-round hub. Any MCP integration can be added freely, tasks are grouped by the
+app they came from (Gmail, GitHub, any MCP server), a roomy window shows each task's details and an AI
+summary, and it ships as the 2.0 release.
+
+## What 1.1 already has (grounded 2026-12-06)
+
+- Custom MCP servers through a hand-filled form in Settings → Connections (`Settings.tsx:355`), plus
+  claude.ai connectors with an Authorize button.
+- Tasks carry `source`, a fixed enum of 6 values (`store.rs:10`, `types.ts:3`). Anything else becomes
+  `other`, so a task from Notion or Linear loses where it came from.
+- The only task UI is the board inside the small chat popup (`Panel.tsx`), a single list with search.
+- Sync asks Claude to check GitHub, Gmail and YouTube only (`core.rs:284`). Custom servers are not synced.
+- No per-task detail view, no summary field.
+- Branch `fix/board-layout` holds 5 commits not yet on `master`.
+
+## Definition of done (falsifiable)
+
+On a test build with the fake Claude Code, all of these hold, and `npm run check` is green:
+
+1. A 1.x `tasks.json` loads unchanged, and every task shows under the right app group. No task lost.
+2. Pasting a standard `{"mcpServers": {...}}` snippet in Settings adds the server. It then appears as an
+   app in the Hub sidebar and is named in the sync prompt.
+3. The fake Claude calls `add_task` with `app: "notion"` and a `summary`. The task lands in the Hub under
+   Notion, and its detail pane shows the summary.
+4. **Summarize** on a task with no summary fills it in. Running sync twice adds no duplicate.
+5. A new e2e spec (`90-hub`) drives the Hub window through 2 to 4 and passes. No console window appears.
+6. Version is 2.0.0 in `package.json`, `Cargo.toml` and `tauri.conf.json`. README and screenshots match.
+
+## Rigor: high
+
+The task-file migration touches user data that has no backup, so it is a one-way door. The task data
+shape crosses Rust, the MCP schema and the React UI. Gates: failing test first per unit, the migration
+test against real 1.x files, the full `npm run check` before each merge, and an arena on the data shape.
+
+## Decisions from the checkpoint (2026-12-06)
+
+- **Hub window**: a new resizable window. The chat popup stays the quick view.
+- **AI summary**: per task, on demand. Opening a task's detail pane starts a short summary, like a
+  search-engine AI overview. It runs on a cheap model (Haiku, brief style) apart from the chat session,
+  and is cached on the task until the task changes. Sync no longer has to write summaries.
+- **Presets**: Notion, Linear, Slack, Atlassian (Jira). Each ships in its own PR, in its own file
+  (`src/settings/presets/<app>.ts`), found by `import.meta.glob`. Adding a preset touches no shared
+  file, so preset PRs never conflict with each other or with other branches.
+- **Base**: `release/2.0` stacks on `fix/board-layout`.
+
+Changes to the units below: unit 5 summaries come from the detail pane, not sync. Unit 3 lands the
+catalog with no presets. Each preset is its own small PR after it.
+
+## Units, riskiest first
+
+| # | Unit | Check |
+|---|---|---|
+| 0 | Branch `release/2.0` from `fix/board-layout`. Capture baseline of `npm run check`. | Baseline log saved |
+| 1 | **Data shape** (arena). `Task.source` becomes `app`, an open id. Add `summary`, `externalId` (dedup), `meta` (from, repo, labels). An app registry: built-ins plus one app per MCP server, with label, icon, color. Migrate 1.x files on load. | Migration and round-trip tests on real 1.x files |
+| 2 | MCP tool server: `add_task` takes any registered app plus `summary` and `externalId`. New `update_task` for summaries. Sync covers every enabled app, custom servers included. | Rust integration test through fake Claude |
+| 3 | **Integration catalog** in Settings. Paste any MCP JSON snippet, or pick a preset that pre-fills the form. | UI tests; e2e adds a server |
+| 4 | **Hub window** (`hub.html`): app sidebar with counts, task list grouped by app, detail pane. Opens from tray, mascot menu and panel. The chat popup stays the quick view. | UI tests; e2e `90-hub` |
+| 5 | **Detail + AI summary**: summaries written at sync time through `add_task`, plus an on-demand Summarize button. | e2e: button fills summary |
+| 6 | Notifier and mascot show per-app counts. | UI tests |
+| 7 | Release: version bump, README, screenshots, changelog. Tag only on your OK. | `check-tauri-versions`, `npm run check` |
+
+Units 3 and 4 fan out in separate worktrees once unit 2 lands. Everything else runs in order.
+
+## Log
+
+| When | Step | Verdict | Evidence |
+|---|---|---|---|
+| 2026-12-06 | Grounding and plan | done | this file |
