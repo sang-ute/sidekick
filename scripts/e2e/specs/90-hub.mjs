@@ -42,15 +42,28 @@ export default (test) => {
     assert.ok(!(await h.exists(".hub-error")), "no summary error");
   });
 
-  test("every MCP server shows as an app, before it has tasks", async (ctx) => {
-    const { waitFor } = ctx;
+  test("a server pasted as JSON in Settings shows in the hub as an app, before it has tasks", async (ctx) => {
+    const { assert, waitFor } = ctx;
     const servers = ctx.readData("config.json")?.mcpServers || {};
-    await ctx.invoke("settings_patch", { patch: { mcpServers: { ...servers, "acme-tracker": { type: "http", url: "https://acme.test/mcp", headers: {} } } } });
-    const h = await ctx.win("hub");
+    await ctx.invoke("open_settings");
+    const s = await ctx.win("settings");
+    await waitFor(() => s.exists("#tab-connections"), { what: "the settings window" });
+    await s.click("#tab-connections");
+    await s.eval(`(() => { const d = document.querySelector("details.card.add"); d.open = true; d.dispatchEvent(new Event("toggle")); return true; })()`);
+    await s.clickText(".add-mode label", "Paste JSON");
+    const paste = "details.card.add form.form:last-of-type";
+    await s.type(`${paste} textarea`, JSON.stringify({ mcpServers: { "acme-tracker": { type: "streamable-http", url: "https://acme.test/mcp" } } }));
+    await waitFor(() => s.eval(`!document.querySelector(${JSON.stringify(paste)} + " button[type=submit]").disabled`), { what: "the snippet to be accepted" });
+    await s.eval(`document.querySelector(${JSON.stringify(paste)}).requestSubmit(), true`);
     try {
+      await waitFor(() => ctx.readData("config.json")?.mcpServers?.["acme-tracker"], { what: "the server saved" });
+      assert.deepEqual(ctx.readData("config.json").mcpServers["acme-tracker"], { type: "http", url: "https://acme.test/mcp", headers: {} });
+      const h = await ctx.win("hub");
       await waitFor(() => h.eval(`!!${appButton("Acme Tracker")}`), { what: "Acme Tracker in the app list" });
     } finally {
       await ctx.invoke("settings_patch", { patch: { mcpServers: servers } });
+      await ctx.invoke("close_settings");
+      ctx.forget("settings");
     }
   });
 
