@@ -1,0 +1,9 @@
+{
+  "sidekick": 1,
+  "id": "web",
+  "name": "Web search & fetch",
+  "description": "Lets Claude look things up online.",
+  "icon": "🔎",
+  "color": "#0f9d58",
+  "connect": { "claudeCode": ["WebSearch", "WebFetch"] }
+}

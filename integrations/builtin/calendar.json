@@ -1,0 +1,11 @@
+{
+  "sidekick": 1,
+  "id": "calendar",
+  "name": "Google Calendar",
+  "description": "Upcoming events. Uses your claude.ai Calendar connector.",
+  "icon": "📅",
+  "color": "#1a73e8",
+  "connect": { "connector": "Google Calendar" },
+  "readTools": ["*"],
+  "sync": "Note today's and tomorrow's events. Add a task only when something needs preparing."
+}

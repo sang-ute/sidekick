@@ -1,0 +1,12 @@
+{
+  "sidekick": 1,
+  "id": "atlassian",
+  "name": "Jira & Confluence",
+  "description": "Jira issues assigned to you and Confluence pages, through Atlassian's Rovo MCP server.",
+  "icon": "🧩",
+  "color": "#0c66e4",
+  "connect": { "mcp": { "type": "http", "url": "https://mcp.atlassian.com/v1/mcp/authv2" } },
+  "readTools": ["search", "fetch", "atlassianUserInfo", "getAccessibleAtlassianResources", "getVisibleJiraProjects", "getJiraIssue", "searchJiraIssuesUsingJql", "getConfluencePage", "searchConfluenceUsingCql"],
+  "sync": "Search Jira for unresolved issues assigned to me (assignee = currentUser() AND resolution = Unresolved). Add one task per issue, titled with the issue key and summary.",
+  "docs": "https://support.atlassian.com/atlassian-ai-gateway/docs/use-rovo-mcp-with-other-supported-mcp-clients/"
+}

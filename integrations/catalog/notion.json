@@ -1,0 +1,12 @@
+{
+  "sidekick": 1,
+  "id": "notion",
+  "name": "Notion",
+  "description": "Search and read your pages and databases, and find to-dos assigned to you.",
+  "icon": "📓",
+  "color": "#5f5f5f",
+  "connect": { "mcp": { "type": "http", "url": "https://mcp.notion.com/mcp" } },
+  "readTools": ["notion-search", "notion-fetch", "notion-get-users", "notion-get-self"],
+  "sync": "Search for to-dos, tasks and database items assigned to me that are not done, and pages where I was mentioned recently. Add one task per item that needs me.",
+  "docs": "https://developers.notion.com/docs/get-started-with-mcp"
+}

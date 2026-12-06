@@ -1,0 +1,12 @@
+{
+  "sidekick": 1,
+  "id": "linear",
+  "name": "Linear",
+  "description": "Issues assigned to you, projects and cycles in your Linear workspace.",
+  "icon": "📐",
+  "color": "#5e6ad2",
+  "connect": { "mcp": { "type": "http", "url": "https://mcp.linear.app/mcp" } },
+  "readTools": ["list_issues", "get_issue", "list_comments", "list_projects", "get_project", "list_teams", "get_team", "list_users", "get_user", "list_cycles", "list_issue_statuses", "list_issue_labels", "list_documents", "get_document", "get_notifications"],
+  "sync": "List open issues assigned to me (not done or canceled) and unread notifications. Add one task per issue that needs me, titled with the issue key and title.",
+  "docs": "https://linear.app/docs/mcp"
+}
