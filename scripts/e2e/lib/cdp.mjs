@@ -116,6 +116,11 @@ export async function connect(port, match, timeout = 20000) {
       ws.close();
     },
   };
+  // A plain `cargo build` or `cargo test` relinks the test app without the embedded frontend,
+  // and its windows then point at the dev server. Say so instead of timing out on every test.
+  if (/^https?:\/\/localhost:1420\//.test(t.url)) {
+    throw new Error(`the test app loads ${t.url} from the dev server: a plain cargo build replaced it. Run npm run e2e:build again.`);
+  }
   // A window shows up in the DevTools list as soon as it starts loading. Wait until the page has
   // loaded, Tauri's bridge is in place and React has rendered, so a test never talks to a
   // half-loaded window (WebView2 starts slowly on a fresh CI machine).

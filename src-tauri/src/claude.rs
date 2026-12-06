@@ -194,6 +194,20 @@ fn summary_args(cfg: &Config, mcp_file: &Path) -> Vec<String> {
     args
 }
 
+/// A summary as the hub shows it: the "Sources:" list web tools make Claude add is dropped,
+/// since the task already links to its source.
+pub fn clean_summary(text: &str) -> String {
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let end = lines.iter().rposition(|l| l.trim().eq_ignore_ascii_case("sources:")).unwrap_or(lines.len());
+    lines[..end]
+        .join(
+            "
+",
+        )
+        .trim()
+        .to_string()
+}
+
 /// What a summary is asked from: the task, the user's language, and read-only rules.
 pub fn summary_prompt(cfg: &Config, task: &crate::store::Task) -> String {
     let lang = if cfg.language.is_empty() { "the language of the task".to_string() } else { cfg.language.clone() };
@@ -288,7 +302,7 @@ impl ClaudeSession {
             .await
             .map_err(|_| "The summary took too long".to_string())?
             .map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let text = clean_summary(&String::from_utf8_lossy(&out.stdout));
         if !out.status.success() || text.is_empty() {
             let err = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect::<String>();
             return Err(if err.is_empty() { "Claude Code gave no summary".into() } else { err });
@@ -637,6 +651,30 @@ mod tests {
         assert!(p.contains("The user's own MCP servers (fs): if one has an inbox"), "sync covers custom servers");
         assert!(p.contains("source = that server's name"));
         assert!(p.contains("create_reminder") && p.contains("add_task"), "reminders and tasks are always available");
+    }
+
+    #[test]
+    fn summaries_drop_the_sources_list() {
+        let real = "This is PR #13, a 2.0 release.
+Next, review it.
+
+Sources:
+- https://github.com/sang-ute/sidekick/pull/13
+";
+        assert_eq!(
+            clean_summary(real),
+            "This is PR #13, a 2.0 release.
+Next, review it."
+        );
+        assert_eq!(clean_summary("  Just this.  "), "Just this.");
+        assert_eq!(
+            clean_summary(
+                "Sources:
+- x"
+            ),
+            "",
+            "nothing but sources is no summary"
+        );
     }
 
     #[test]
