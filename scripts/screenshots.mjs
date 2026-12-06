@@ -98,7 +98,7 @@ try {
     await settings.invoke("settings_patch", { patch: { theme } });
     await waitFor(async () => (await panel.eval(`document.documentElement.dataset.theme || ""`)) === theme, { what: `the ${theme} theme` });
     await sleep(400);
-    for (const [win, name] of [[panel, "tasks"], [settings, "settings-connections"]]) {
+    for (const { win, name } of [{ win: panel, name: "tasks" }, { win: settings, name: "settings-connections" }]) {
       if (EMAIL.test(await win.eval("document.body.innerText"))) throw new Error(`an email address is visible in ${name}; not saving it`);
       console.log(await win.screenshot(join(out, `${name}-${theme}.png`)));
     }

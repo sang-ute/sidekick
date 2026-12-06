@@ -53,6 +53,8 @@ jobs:
         run: npm run typecheck
       - name: Lint the UI and scripts (oxlint, type-aware)
         run: npm run lint:ui
+      - name: Design pattern (colors only in tokens.css, no emoji in the UI)
+        run: node scripts/check-ui.mjs
       - name: Tauri crate and npm packages on the same release
         run: node scripts/check-tauri-versions.mjs
       - name: Rust ${{ env.RUST_VERSION }}
