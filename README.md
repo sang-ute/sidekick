@@ -73,6 +73,20 @@ The chat window opens on **📌 Tasks**, a sticky-note board of things you need 
 
 <p><img src="docs/screenshots/tasks-light.png" width="320" alt="Task board with sticky notes from Gmail, GitHub, YouTube and Calendar"></p>
 
+## Task hub
+
+A roomy window for everything on your plate. Open it from the tray, the mascot's menu, the ⤢ button
+in the chat window or the task chip in the notifier.
+
+- **Grouped by app.** The sidebar lists every app your tasks come from, with counts: Gmail, GitHub,
+  YouTube, Calendar, your own tasks, and every MCP server or connector you add (a Notion task stays
+  under Notion). A new MCP server shows up there right away, before it has any tasks.
+- **Details and an AI summary.** Click a task to see its notes, due date and a link to open it in its
+  app. The first time you open it, Sidekick writes a short summary, like a search engine's AI overview:
+  a separate quick Claude Code run on Haiku, with the same read-only access as the chat, so it can open
+  the email or issue behind the task. The summary is saved on the task; **Summarize again** refreshes it.
+- Search, tick off and remove tasks from the hub, too.
+
 ## Connections
 
 | Service | How | Setup |
@@ -95,11 +109,12 @@ hops, jumps and naps as the built-in one.
 Windows login
  └─ Sidekick.exe  (Rust, Tauri 2)
      ├─ core: chat history, notifications, task board, reminders (checked every 15 s), daily sync
-     │    └─ claude -p  (your Claude Code login, one long-lived session)
+     │    ├─ claude -p  (your Claude Code login, one long-lived session)
      │         ├─ Sidekick.exe --mcp   → reminders, task board, GitHub, YouTube tools
      │         ├─ WebSearch, WebFetch
      │         └─ your claude.ai connectors (Gmail, Calendar, Drive… once authorized on claude.ai)
-     └─ windows (React + TypeScript in WebView2): mascot + notifier, chat, settings; tray icon
+     │    └─ claude -p --model haiku  (one short run per task summary, apart from the chat)
+     └─ windows (React + TypeScript in WebView2): mascot + notifier, chat, task hub, settings; tray icon
 ```
 
 The windows talk to the Rust core over Tauri's built-in IPC. There is no local web server, so no
@@ -176,6 +191,8 @@ All on GitHub Actions' free tier. Sidekick is a desktop app, so there's no serve
 | `src-tauri/src/store.rs` | Tasks and reminders storage |
 | `src-tauri/src/integrations.rs` | GitHub (via `gh`) and YouTube (RSS) readers |
 | `src/panel/` | Chat + task board window (React) |
+| `src/hub/` | Task hub window: apps sidebar, task list, details and AI summary (React) |
+| `src/lib/apps.ts` | Each app's name, icon and color; any other app id gets its own |
 | `src/mascot/` | The mascot (SVG + CSS animations, moods) and the notifier (React) |
 | `src/settings/` | Settings window (React) |
 | `src/lib/` | Typed bridge to the Rust commands, live events, markdown, shared types |
