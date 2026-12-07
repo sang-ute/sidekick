@@ -3,6 +3,8 @@
 // the core's message if it's rejected.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { api, shell } from "../lib/api";
+import { AppBadge } from "../lib/AppBadge";
+import { appInfo } from "../lib/apps";
 import { applyTheme } from "../lib/dom";
 import { subscribe } from "../lib/events";
 import { Icon, type IconName } from "../lib/icons";
@@ -731,7 +733,7 @@ export function Settings() {
                     }
                     return (
                       <div key={b.id} className={`item${enabled ? "" : " off"}`}>
-                        <div className="ic tinted" aria-hidden="true" style={{ "--preset": b.color } as CSSProperties}>{b.icon}</div>
+                        <AppBadge app={appInfo(b.id)} size="lg" />
                         <div className="main"><div className="name">{b.name}</div><div className="desc">{b.description}</div></div>
                         <div className="side">
                           {side}
@@ -809,7 +811,7 @@ export function Settings() {
                       return (
                         <li key={p.id} className="preset" style={{ "--preset": p.color } as CSSProperties}>
                           <button type="button" className="preset-pick" disabled={has} onClick={() => void addIntegration(p)}>
-                            <span className="preset-ic" aria-hidden="true">{p.icon}</span>
+                            <span className="preset-ic"><AppBadge app={appInfo(p.id)} size="lg" /></span>
                             <span className="name">{p.name}{has && <span className="tag accent">added</span>}</span>
                             <span className="desc">{p.description}</span>
                           </button>
@@ -909,7 +911,7 @@ export function Settings() {
                       {manifest?.ok && (
                         <ul className="found" aria-label="Integration to add">
                           <li>
-                            <span className="name">{manifest.manifest.icon} {manifest.manifest.name}<span className="tag">integration</span></span>
+                            <span className="name"><AppBadge app={appInfo(manifest.manifest.id)} size="sm" /> {manifest.manifest.name}<span className="tag">integration</span></span>
                             <span className="desc">{manifest.manifest.description || manifest.manifest.id}</span>
                           </li>
                         </ul>

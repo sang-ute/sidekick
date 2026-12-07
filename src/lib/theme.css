@@ -16,8 +16,11 @@ code, .mono { font-family: var(--font-mono); }
 .badge {
   flex: none; width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center;
   color: var(--on-color); font: 700 10.5px/1 var(--font-display); letter-spacing: 0.01em; overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line); /* keeps near-black marks (GitHub, Notion) visible on dark */
 }
 .badge.sm { width: 16px; height: 16px; border-radius: 4px; font-size: 8.5px; }
+.badge svg { width: 60%; height: 60%; fill: currentColor; }
+.badge .icon { fill: none; stroke-width: 2; }
 .badge.lg { width: 34px; height: 34px; border-radius: 7px; font-size: 13px; }
 
 /* ---------- title bar ---------- */

@@ -1,14 +1,22 @@
 // The apps tasks come from: label, icon and color for each app id. Integrations bring their
 // own look (their manifests); any other app id gets one made from its name, so a new
 // integration shows up as its own app with no code change.
+import { siAtlassian, siConfluence, siGithub, siGmail, siGooglecalendar, siJira, siLinear, siNotion, siYoutube } from "simple-icons";
+import type { SimpleIcon } from "simple-icons";
+import type { IconName } from "./icons";
 import { BUILTIN, CATALOG } from "./integrations";
 import type { Config, Manifest, TaskSource } from "./types";
 
 export interface AppInfo {
   id: string;
   label: string;
+  /** Letters, for an app with no logo (one the user added). */
   icon: string;
   color: string;
+  /** The brand's official mark: an SVG path on a 24×24 grid (Simple Icons, CC0). */
+  logo?: string;
+  /** For sources that aren't a brand: one of Sidekick's line icons. */
+  glyph?: IconName;
 }
 type Look = Omit<AppInfo, "id">;
 
@@ -19,13 +27,30 @@ function hue(id: string): number {
 }
 const look = (m: Manifest): Look => ({ label: m.name, icon: m.icon || m.name.charAt(0).toUpperCase(), color: m.color || `hsl(${hue(m.id)} 55% 45%)` });
 
+/** Official marks by app id, in the brand's own color. */
+const LOGOS: Record<string, SimpleIcon> = {
+  github: siGithub,
+  gmail: siGmail,
+  calendar: siGooglecalendar,
+  youtube: siYoutube,
+  notion: siNotion,
+  linear: siLinear,
+  atlassian: siAtlassian,
+  jira: siJira,
+  confluence: siConfluence,
+};
+const branded = (l: Look, si: SimpleIcon): Look => ({ ...l, logo: si.path, color: `#${si.hex}` });
+
 const KNOWN: Record<string, Look> = {
   ...Object.fromEntries([...CATALOG, ...BUILTIN].map((m) => [m.id, look(m)])),
   calendar: { ...look(BUILTIN.find((m) => m.id === "calendar")!), label: "Calendar" },
-  me: { label: "My tasks", icon: "Me", color: "#2a6fdb" },
+  web: { ...look(BUILTIN.find((m) => m.id === "web")!), glyph: "globe" },
+  me: { label: "My tasks", icon: "Me", color: "#2a6fdb", glyph: "user" },
   jira: { label: "Jira", icon: "J", color: "#0c66e4" },
-  other: { label: "Other", icon: "O", color: "#7a766e" },
+  confluence: { label: "Confluence", icon: "C", color: "#172b4d" },
+  other: { label: "Other", icon: "O", color: "#7a766e", glyph: "inbox" },
 };
+for (const [id, si] of Object.entries(LOGOS)) if (KNOWN[id]) KNOWN[id] = branded(KNOWN[id], si);
 let added: Record<string, Look> = {};
 
 /** Gives the user's added integrations their look in this window (called on each config). */
