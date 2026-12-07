@@ -6,6 +6,6 @@
   "icon": "CA",
   "color": "#1a73e8",
   "connect": { "connector": "Google Calendar" },
-  "readTools": ["*"],
+  "readTools": ["list_calendars", "list_events", "search_events", "get_event", "suggest_time"],
   "sync": "Note today's and tomorrow's events. Add a task only when something needs preparing."
 }

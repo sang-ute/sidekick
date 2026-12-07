@@ -6,6 +6,6 @@
   "icon": "GM",
   "color": "#d93025",
   "connect": { "connector": "Gmail" },
-  "readTools": ["*"],
+  "readTools": ["search_threads", "get_thread", "get_message", "list_labels", "list_drafts", "get_draft"],
   "sync": "Search recent unread mail in the inbox. Add a task only for mail that needs a reply or action. Skip newsletters, promotions and notifications."
 }
