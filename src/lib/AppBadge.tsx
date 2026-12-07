@@ -5,7 +5,7 @@ import { Icon } from "./icons";
  *  Sources that aren't a brand get a line icon; an app the user added keeps its letters. */
 export function AppBadge({ app, size }: { app: AppInfo; size?: "sm" | "lg" }) {
   const mark = app.logo ? (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={app.logo} /></svg>
+    <svg viewBox={`0 0 ${app.logoBox ?? 24} ${app.logoBox ?? 24}`} aria-hidden="true"><path d={app.logo} /></svg>
   ) : app.glyph ? (
     <Icon name={app.glyph} />
   ) : (

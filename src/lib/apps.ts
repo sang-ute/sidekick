@@ -5,6 +5,7 @@ import { siAtlassian, siConfluence, siGithub, siGmail, siGooglecalendar, siJira,
 import type { SimpleIcon } from "simple-icons";
 import type { IconName } from "./icons";
 import { BUILTIN, CATALOG } from "./integrations";
+import { SLACK_LOGO } from "./slackLogo";
 import type { Config, Manifest, TaskSource } from "./types";
 
 export interface AppInfo {
@@ -13,8 +14,9 @@ export interface AppInfo {
   /** Letters, for an app with no logo (one the user added). */
   icon: string;
   color: string;
-  /** The brand's official mark: an SVG path on a 24×24 grid (Simple Icons, CC0). */
+  /** The brand's official mark: an SVG path on a logoBox × logoBox grid (24 by default). */
   logo?: string;
+  logoBox?: number;
   /** For sources that aren't a brand: one of Sidekick's line icons. */
   glyph?: IconName;
 }
@@ -27,8 +29,10 @@ function hue(id: string): number {
 }
 const look = (m: Manifest): Look => ({ label: m.name, icon: m.icon || m.name.charAt(0).toUpperCase(), color: m.color || `hsl(${hue(m.id)} 55% 45%)` });
 
-/** Official marks by app id, in the brand's own color. */
-const LOGOS: Record<string, SimpleIcon> = {
+type Mark = Pick<SimpleIcon, "path" | "hex"> & { box?: number };
+
+/** Official marks by app id, in the brand's own color: Simple Icons (CC0), and Slack's own file. */
+const LOGOS: Record<string, Mark> = {
   github: siGithub,
   gmail: siGmail,
   calendar: siGooglecalendar,
@@ -38,8 +42,9 @@ const LOGOS: Record<string, SimpleIcon> = {
   atlassian: siAtlassian,
   jira: siJira,
   confluence: siConfluence,
+  slack: SLACK_LOGO,
 };
-const branded = (l: Look, si: SimpleIcon): Look => ({ ...l, logo: si.path, color: `#${si.hex}` });
+const branded = (l: Look, m: Mark): Look => ({ ...l, logo: m.path, logoBox: m.box, color: `#${m.hex}` });
 
 const KNOWN: Record<string, Look> = {
   ...Object.fromEntries([...CATALOG, ...BUILTIN].map((m) => [m.id, look(m)])),
