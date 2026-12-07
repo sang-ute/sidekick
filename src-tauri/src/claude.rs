@@ -689,10 +689,13 @@ Next, review it."
             assert!(denied.split(',').any(|d| d == tool), "{tool} is denied: no shell, no file access");
         }
         assert!(!denied.contains("WebFetch") && !denied.contains("mcp__claude_ai"), "web and connectors on");
-        assert_eq!(
-            value_of(&a, "--allowedTools"),
-            Some("mcp__sidekick,mcp__claude_ai_Gmail,mcp__claude_ai_Google_Calendar,WebSearch,WebFetch")
-        );
+        let allowed: Vec<&str> = value_of(&a, "--allowedTools").unwrap().split(',').collect();
+        assert_eq!(allowed.first(), Some(&"mcp__sidekick"));
+        assert!(allowed.contains(&"mcp__claude_ai_Gmail__search_threads") && allowed.contains(&"WebFetch"));
+        for whole in ["mcp__claude_ai_Gmail", "mcp__claude_ai_Google_Calendar"] {
+            assert!(!allowed.contains(&whole), "{whole} would allow sending and deleting without asking");
+        }
+        assert!(!allowed.iter().any(|t| t.ends_with("send_message") || t.ends_with("create_event")));
         assert_eq!(value_of(&a, "--effort"), Some("low"));
         assert!(value_of(&a, "--append-system-prompt").unwrap().starts_with("You are Sidekick"));
         for absent in ["--model", "--resume"] {
@@ -706,7 +709,12 @@ Next, review it."
         cfg.effort = "high".into();
         cfg.extra_allowed_tools = vec!["mcp__fs__read".into()];
         let a = claude_args(&cfg, mcp, Some("abc-123"));
-        assert_eq!(value_of(&a, "--allowedTools"), Some("mcp__sidekick,mcp__claude_ai_Google_Calendar,mcp__fs__read"));
+        let allowed = value_of(&a, "--allowedTools").unwrap();
+        assert!(
+            allowed.starts_with("mcp__sidekick,mcp__claude_ai_Google_Calendar__")
+                && allowed.ends_with(",mcp__fs__read")
+        );
+        assert!(!allowed.contains("Gmail"), "Gmail is off");
         let denied: Vec<&str> = value_of(&a, "--disallowedTools").unwrap().split(',').collect();
         for tool in ["WebSearch", "WebFetch", "mcp__claude_ai_Gmail", "Bash"] {
             assert!(denied.contains(&tool), "{tool} is denied with web and Gmail off");

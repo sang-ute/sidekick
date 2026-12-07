@@ -296,9 +296,29 @@ mod tests {
             let m = parse(&v).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             assert_eq!(path.file_stem().unwrap(), m.id.as_str(), "file is named after its id");
             assert!(!m.sync.is_empty() && !m.read_tools.is_empty(), "{} syncs with read tools", m.id);
+            assert_reads_only(&m);
             n += 1;
         }
         assert!(n >= 4);
+        BUILTINS.iter().for_each(assert_reads_only);
+    }
+
+    /// A shipped manifest lists each read tool by name: "*" would also allow the service's
+    /// write tools (send, reply, trash, create...), which Claude Code then runs without asking.
+    fn assert_reads_only(m: &Manifest) {
+        const WRITES: [&str; 16] = [
+            "send", "reply", "forward", "create", "update", "delete", "trash", "spam", "label", "respond", "move",
+            "share", "copy", "post", "edit", "write",
+        ];
+        for t in &m.read_tools {
+            assert_ne!(t, "*", "{} must list its read tools, not \"*\"", m.id);
+            let lower = t.to_lowercase();
+            assert!(
+                !WRITES.iter().any(|w| lower.contains(w)) || lower.starts_with("list_") || lower.starts_with("get_"),
+                "{}: {t} looks like a write tool",
+                m.id
+            );
+        }
     }
 
     #[test]
@@ -332,7 +352,23 @@ mod tests {
     fn plan_follows_the_switches() {
         let mut cfg = Config::default();
         let p = plan(&cfg);
-        assert_eq!(p.allowed, ["mcp__claude_ai_Gmail", "mcp__claude_ai_Google_Calendar", "WebSearch", "WebFetch"]);
+        let mut want: Vec<&str> = vec![
+            "mcp__claude_ai_Gmail__search_threads",
+            "mcp__claude_ai_Gmail__get_thread",
+            "mcp__claude_ai_Gmail__get_message",
+            "mcp__claude_ai_Gmail__list_labels",
+            "mcp__claude_ai_Gmail__list_drafts",
+            "mcp__claude_ai_Gmail__get_draft",
+        ];
+        want.extend([
+            "mcp__claude_ai_Google_Calendar__list_calendars",
+            "mcp__claude_ai_Google_Calendar__list_events",
+            "mcp__claude_ai_Google_Calendar__search_events",
+            "mcp__claude_ai_Google_Calendar__get_event",
+            "mcp__claude_ai_Google_Calendar__suggest_time",
+        ]);
+        want.extend(["WebSearch", "WebFetch"]);
+        assert_eq!(p.allowed, want);
         assert!(p.denied.is_empty() && p.sidekick_off.is_empty() && p.servers.is_empty());
         assert_eq!(p.sync_names, ["GitHub", "Gmail", "Google Calendar", "YouTube"]);
         assert!(p.tools[0].starts_with("- GitHub: ") && p.tools[0].ends_with("Tools: github_inbox."));
@@ -341,7 +377,16 @@ mod tests {
             cfg.integrations.insert(id.into(), false);
         }
         let p = plan(&cfg);
-        assert_eq!(p.allowed, ["mcp__claude_ai_Google_Calendar"]);
+        assert_eq!(
+            p.allowed,
+            [
+                "mcp__claude_ai_Google_Calendar__list_calendars",
+                "mcp__claude_ai_Google_Calendar__list_events",
+                "mcp__claude_ai_Google_Calendar__search_events",
+                "mcp__claude_ai_Google_Calendar__get_event",
+                "mcp__claude_ai_Google_Calendar__suggest_time"
+            ]
+        );
         assert_eq!(p.denied, ["mcp__claude_ai_Gmail", "WebSearch", "WebFetch"]);
         assert_eq!(p.sidekick_off, ["github"]);
         assert!(!p.tools.iter().any(|t| t.contains("GitHub") || t.contains("Gmail")));

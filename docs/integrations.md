@@ -43,7 +43,7 @@ integration when you click it.
 | `icon` | no | Up to two letters drawn on `color`, like `IC` (an emoji also works). Default: the first letter of `name`. |
 | `color` | no | `#rrggbb`, tints the icon. Default: a color made from the id. |
 | `connect` | yes | Where the tools live. One of the shapes below. |
-| `readTools` | no | Tools Claude may use without asking, by name without a prefix. List only tools that read. `["*"]` allows every tool of the service. Anything not listed is refused. |
+| `readTools` | no | Tools Claude may use without asking, by name without a prefix. List only tools that read. `["*"]` allows every tool of the service, including any that send, change or delete, and Claude runs them without asking: use it only for a server you trust with that. Built-in and catalog manifests may not use it. Anything not listed is refused. |
 | `sync` | no | What a sync should look for, in plain words. Without it the service is still available in chat, but syncs skip it. |
 | `docs` | no | An `https` link to the service's setup guide. |
 
