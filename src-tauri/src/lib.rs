@@ -14,6 +14,7 @@ mod integrations;
 pub mod mcp;
 mod proc;
 mod registry;
+mod session;
 mod shell;
 pub mod store;
 mod whatnow;
@@ -93,6 +94,9 @@ pub fn run() {
             commands::close_hub,
             commands::task_summarize,
             commands::what_now,
+            commands::session_start,
+            commands::session_extend,
+            commands::session_end,
             commands::pet_drag_start,
             commands::pet_drag_move,
             commands::pet_drag_end,

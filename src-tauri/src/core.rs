@@ -9,6 +9,7 @@ use crate::files::{hex_id, is_test_run, now_iso, read_json, write_json};
 use crate::history;
 use crate::proc;
 use crate::registry;
+use crate::session::Session;
 use crate::store::{self, NewTask, Reminder, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -57,6 +58,7 @@ struct State {
     mcp_cache: Option<(Instant, Vec<Connector>)>,
     quarantined: HashSet<String>, // copies of unreadable data files already announced
     budget: attention::Budget,
+    session: Option<Session>, // Sit With Me, while it runs
 }
 
 pub struct Core {
@@ -105,6 +107,7 @@ impl Core {
                 mcp_cache: None,
                 quarantined,
                 budget: attention::Budget::default(),
+                session: None,
             }),
         });
         core.spawn_claude_listener(rx);
@@ -150,6 +153,7 @@ impl Core {
             "reminders": store::load_reminders(&self.dir),
             "notifications": s.notifications,
             "skin": self.skin_file().is_some(),
+            "session": s.session,
         })
     }
 
@@ -183,9 +187,19 @@ impl Core {
         }
     }
 
+    /// Busy while a Sit With Me session runs, else what Windows says.
+    fn focus_now(s: &State) -> Focus {
+        let sitting = s.session.as_ref().is_some_and(|x| x.holding(chrono::Utc::now().timestamp_millis()));
+        if sitting {
+            Focus::Busy
+        } else {
+            Self::focus()
+        }
+    }
+
     pub fn notify(&self, kind: &str, title: &str, body: &str, link: &str) {
-        let focus = Self::focus();
         let mut s = self.state.lock().unwrap();
+        let focus = Self::focus_now(&s);
         let auto_show = s.config.notifier.auto_show;
         let (level, held) = attention::decide(kind, focus, auto_show, &mut s.budget, &Self::today());
         let n = Notification {
@@ -206,10 +220,10 @@ impl Core {
     }
     /// Once the user is free again, Kit glances up once for everything that waited.
     fn release_held(&self) {
-        if Self::focus() != Focus::Free {
+        let mut s = self.state.lock().unwrap();
+        if Self::focus_now(&s) != Focus::Free {
             return;
         }
-        let mut s = self.state.lock().unwrap();
         let released = s.notifications.iter().filter(|n| n.held).count();
         if released == 0 {
             return;
@@ -374,6 +388,7 @@ impl Core {
     }
 
     fn tick(self: &Arc<Self>) {
+        self.check_session();
         self.release_held();
         for r in store::take_due_reminders(&self.dir, chrono::Utc::now().timestamp_millis()) {
             self.record("reminder", json!(r));
@@ -459,6 +474,54 @@ impl Core {
     pub fn what_now(&self, skip: &[String]) -> Option<crate::whatnow::Pick> {
         let now = chrono::Local::now().fixed_offset();
         crate::whatnow::pick(&store::load_tasks(&self.dir), &store::load_schedule(&self.dir), now, skip)
+    }
+
+    // ---------- Sit With Me ----------
+    pub fn start_session(&self, task_id: &str, minutes: u32) -> Result<Session, String> {
+        let task = store::load_tasks(&self.dir)
+            .into_iter()
+            .find(|t| t.id == task_id && !t.done)
+            .ok_or("That task isn't open any more")?;
+        let session = Session::new(&task.id, &task.title, &task.link, minutes, chrono::Utc::now().timestamp_millis());
+        self.state.lock().unwrap().session = Some(session.clone());
+        self.emit("session", json!(session));
+        Ok(session)
+    }
+    pub fn extend_session(&self, minutes: u32) -> Result<Session, String> {
+        let mut s = self.state.lock().unwrap();
+        let session = s.session.as_mut().ok_or("No session is running")?;
+        session.extend(minutes, chrono::Utc::now().timestamp_millis());
+        let session = session.clone();
+        drop(s);
+        self.emit("session", json!(session));
+        Ok(session)
+    }
+    /// Ends the session; `done` also ticks its task off.
+    pub fn end_session(&self, done: bool) -> Result<(), String> {
+        let ended = self.state.lock().unwrap().session.take();
+        self.emit("session", Value::Null);
+        self.release_held();
+        match ended {
+            Some(x) if done => self.update_task(&x.task_id, Some(true), None).map(|_| ()),
+            _ => Ok(()),
+        }
+    }
+    /// When the time is up, Kit asks how it went (once); held notifications then come through.
+    fn check_session(&self) {
+        let now = chrono::Utc::now().timestamp_millis();
+        let due = {
+            let mut s = self.state.lock().unwrap();
+            match s.session.as_mut() {
+                Some(x) if !x.holding(now) && !x.due => {
+                    x.check_due(now);
+                    Some(x.clone())
+                }
+                _ => None,
+            }
+        };
+        if let Some(x) = due {
+            self.emit("session", json!(x));
+        }
     }
 
     // ---------- tasks & reminders from the UI ----------

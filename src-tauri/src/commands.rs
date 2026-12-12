@@ -35,6 +35,18 @@ pub fn sync(core: C) -> Result<(), String> {
 
 // ---------- tasks & reminders ----------
 #[tauri::command]
+pub fn session_start(core: C, task_id: String, minutes: u32) -> Result<crate::session::Session, String> {
+    core.start_session(&task_id, minutes)
+}
+#[tauri::command]
+pub fn session_extend(core: C, minutes: u32) -> Result<crate::session::Session, String> {
+    core.extend_session(minutes)
+}
+#[tauri::command]
+pub fn session_end(core: C, done: bool) -> Result<(), String> {
+    core.end_session(done)
+}
+#[tauri::command]
 pub fn what_now(core: C, skip: Vec<String>) -> Option<crate::whatnow::Pick> {
     core.what_now(&skip)
 }
