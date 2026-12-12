@@ -629,7 +629,7 @@ mod tests {
             assert!(!p.contains(gone), "{gone} is switched off");
         }
         assert!(p.contains("- Google Calendar: Upcoming events.") && p.contains("A claude.ai connector"));
-        assert!(p.contains("- Google Calendar (if connected): Note today's"), "sync step from the manifest");
+        assert!(p.contains("- Google Calendar (if connected): Save today's"), "sync step from the manifest");
         assert!(p.contains("Always reply in Vietnamese."));
         assert!(p.contains("one to three short lines"));
         assert!(p.contains("- fs: the user's own MCP server."));

@@ -15,8 +15,8 @@ pub mod mcp;
 mod proc;
 mod registry;
 mod shell;
-mod whatnow;
 pub mod store;
+mod whatnow;
 
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, RunEvent};

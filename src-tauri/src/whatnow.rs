@@ -9,6 +9,8 @@ use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde::Serialize;
 
 type Time = DateTime<FixedOffset>;
+/// An event and the time that matters about it (its end while you're in it, else its start).
+type Moment<'a> = Option<(&'a Event, Time)>;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,18 +59,15 @@ fn day(t: &Time, now: &Time) -> String {
 }
 
 /// The event you're in now, and the next one to start within 12 hours.
-fn calendar<'a>(events: &'a [Event], now: &Time) -> (Option<(&'a Event, Time)>, Option<(&'a Event, Time)>) {
+fn calendar<'a>(events: &'a [Event], now: &Time) -> (Moment<'a>, Moment<'a>) {
     let mut current = None;
-    let mut next: Option<(&Event, Time)> = None;
+    let mut next: Moment<'a> = None;
     for e in events {
         let Some(start) = when(&e.start, now) else { continue };
         let end = when(&e.end, now).unwrap_or(start);
         if start <= *now && *now < end {
             current = Some((e, end));
-        } else if start > *now
-            && (start - *now).num_hours() < 12
-            && next.as_ref().is_none_or(|(_, t)| start < *t)
-        {
+        } else if start > *now && (start - *now).num_hours() < 12 && next.as_ref().is_none_or(|(_, t)| start < *t) {
             next = Some((e, start));
         }
     }
@@ -134,7 +133,9 @@ pub fn pick(tasks: &[Task], events: &[Event], now: Time, skip: &[String]) -> Opt
     });
     // Highest score; on a tie the one waiting longest, then by id so the pick is stable.
     scored
-        .max_by(|(a, ta, _), (b, tb, _)| a.cmp(b).then_with(|| tb.created_at.cmp(&ta.created_at)).then(tb.id.cmp(&ta.id)))
+        .max_by(|(a, ta, _), (b, tb, _)| {
+            a.cmp(b).then_with(|| tb.created_at.cmp(&ta.created_at)).then(tb.id.cmp(&ta.id))
+        })
         .map(|(_, _, p)| p)
 }
 
@@ -203,10 +204,8 @@ mod tests {
     #[test]
     fn events_far_away_or_unreadable_are_ignored() {
         let tasks = [task("pr", "github", None, "2026-12-14T08:00:00+07:00")];
-        let events = [
-            event("Tomorrow", "2026-12-15T09:00:00+07:00", "2026-12-15T10:00:00+07:00"),
-            event("Broken", "soon", ""),
-        ];
+        let events =
+            [event("Tomorrow", "2026-12-15T09:00:00+07:00", "2026-12-15T10:00:00+07:00"), event("Broken", "soon", "")];
         let p = pick(&tasks, &events, now(), &[]).unwrap();
         assert_eq!(p.reason, "New today. About 30 min.");
     }
