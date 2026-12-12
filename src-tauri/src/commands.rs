@@ -35,6 +35,10 @@ pub fn sync(core: C) -> Result<(), String> {
 
 // ---------- tasks & reminders ----------
 #[tauri::command]
+pub fn what_now(core: C, skip: Vec<String>) -> Option<crate::whatnow::Pick> {
+    core.what_now(&skip)
+}
+#[tauri::command]
 pub fn tasks_list(core: C) -> Vec<Task> {
     core.tasks()
 }

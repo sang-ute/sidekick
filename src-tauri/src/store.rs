@@ -82,6 +82,9 @@ fn tasks_file(dir: &Path) -> PathBuf {
 fn reminders_file(dir: &Path) -> PathBuf {
     dir.join("reminders.json")
 }
+fn schedule_file(dir: &Path) -> PathBuf {
+    dir.join("schedule.json")
+}
 fn trunc(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
@@ -168,6 +171,28 @@ pub fn prune_tasks(dir: &Path) {
     update_json(&tasks_file(dir), |list: &mut Vec<Task>| {
         list.retain(|t| !t.done || t.done_at.as_deref().and_then(parse_ms).unwrap_or(0) > cutoff)
     });
+}
+
+// ---------- schedule: calendar events the last sync saw, for "What now?" ----------
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Event {
+    pub title: String,
+    /// ISO 8601 with offset.
+    pub start: String,
+    #[serde(default)]
+    pub end: String,
+}
+
+pub fn load_schedule(dir: &Path) -> Vec<Event> {
+    read_json(&schedule_file(dir)).unwrap_or_default()
+}
+
+/// Replaces the saved events. Events without a title or a readable start are dropped.
+pub fn save_schedule(dir: &Path, events: Vec<Event>) -> usize {
+    let events: Vec<Event> =
+        events.into_iter().filter(|e| !e.title.trim().is_empty() && parse_ms(&e.start).is_some()).take(100).collect();
+    update_json(&schedule_file(dir), |list: &mut Vec<Event>| *list = events.clone());
+    events.len()
 }
 
 // ---------- reminders ----------

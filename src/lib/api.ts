@@ -1,7 +1,7 @@
 // Typed calls into the Rust core (Tauri commands). Every call rejects with an Error
 // carrying the core's message, like the old HTTP API did.
 import { invoke } from "@tauri-apps/api/core";
-import type { Config, Hello, Info, Reminder, SettingsResponse, Task } from "./types";
+import type { Config, Hello, Info, Pick, Reminder, SettingsResponse, Task } from "./types";
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -25,6 +25,8 @@ export const api = {
   deleteTask: (id: string) => call<boolean>("task_delete", { id }),
   /** The task's AI summary: the saved one, or a new one (always new with fresh). */
   summarizeTask: (id: string, fresh = false) => call<Task>("task_summarize", { id, fresh }),
+  /** One open task to do now, or null when the board is empty; `skip` holds the ids passed over. */
+  whatNow: (skip: string[] = []) => call<Pick | null>("what_now", { skip }),
   reminders: () => call<Reminder[]>("reminders_list"),
   deleteReminder: (id: string) => call<boolean>("reminder_delete", { id }),
   /** Snooze a reminder that just fired, by its notification id. */

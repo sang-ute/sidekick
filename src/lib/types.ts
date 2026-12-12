@@ -17,6 +17,13 @@ export interface Task {
   summary?: string; // AI summary; absent until the task's details are first opened
 }
 
+/** "What now?": one open task for the free time before the next event, and why. */
+export interface Pick {
+  task: Task;
+  reason: string;
+  minutes: number;
+}
+
 export type Repeat = "none" | "daily" | "weekly";
 export interface Reminder {
   id: string;

@@ -33,7 +33,7 @@ export function fakeCore(handlers: Record<string, Handler> = {}) {
       });
     },
     /** Pushes a desktop-shell event ("panel-state", "pet-cursor"). */
-    shell: async (name: "panel-state" | "pet-cursor", payload: unknown) => {
+    shell: async (name: "panel-state" | "pet-cursor" | "what-now", payload: unknown) => {
       await act(async () => {
         await emit(name, payload);
       });

@@ -442,6 +442,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
+            &MenuItem::with_id(app, "what_now", "What now?", true, none)?,
             &MenuItem::with_id(app, "chat", "Chat", true, none)?,
             &MenuItem::with_id(app, "hub", "Task hub", true, none)?,
             &MenuItem::with_id(app, "settings", "Settings…", true, none)?,
@@ -483,6 +484,9 @@ pub fn show_pet_menu(app: &AppHandle) {
 pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let core = app.state::<Arc<Core>>().inner().clone();
     match event.id().as_ref() {
+        "what_now" => {
+            let _ = app.emit_to("mascot", "what-now", ());
+        }
         "chat" => open_panel(app),
         "settings" => open_settings(app),
         "hub" => open_hub(app),
