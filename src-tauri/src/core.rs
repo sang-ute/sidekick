@@ -2,6 +2,7 @@
 //! (reminders + daily sync), file watching, settings and the info for the settings window.
 //! UI windows get updates through one Tauri event, `sidekick`, carrying `{ type, data }`.
 
+use crate::attention::{self, Focus};
 use crate::claude::{ClaudeEvent, ClaudeSession, Connector};
 use crate::config::{self, Config};
 use crate::files::{hex_id, is_test_run, now_iso, read_json, write_json};
@@ -26,6 +27,16 @@ pub struct Notification {
     pub body: String,
     pub link: String,
     pub at: String,
+    /// How loud it may be: posture | glance | card | bell (see attention.rs).
+    #[serde(default = "loud")]
+    pub level: String,
+    /// Waiting until the user is free (a fullscreen app, a game, presenting).
+    #[serde(default)]
+    pub held: bool,
+}
+
+fn loud() -> String {
+    "card".into()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -45,6 +56,7 @@ struct State {
     known_task_ids: HashSet<String>,
     mcp_cache: Option<(Instant, Vec<Connector>)>,
     quarantined: HashSet<String>, // copies of unreadable data files already announced
+    budget: attention::Budget,
 }
 
 pub struct Core {
@@ -92,6 +104,7 @@ impl Core {
                 known_task_ids,
                 mcp_cache: None,
                 quarantined,
+                budget: attention::Budget::default(),
             }),
         });
         core.spawn_claude_listener(rx);
@@ -161,7 +174,20 @@ impl Core {
         }
     }
 
+    /// Windows' busy signal; tests always see a free user.
+    fn focus() -> Focus {
+        if is_test_run() {
+            Focus::Free
+        } else {
+            attention::focus()
+        }
+    }
+
     pub fn notify(&self, kind: &str, title: &str, body: &str, link: &str) {
+        let focus = Self::focus();
+        let mut s = self.state.lock().unwrap();
+        let auto_show = s.config.notifier.auto_show;
+        let (level, held) = attention::decide(kind, focus, auto_show, &mut s.budget, &Self::today());
         let n = Notification {
             id: hex_id(),
             kind: kind.into(),
@@ -169,14 +195,33 @@ impl Core {
             body: chars(body, 400),
             link: if link.starts_with("http://") || link.starts_with("https://") { link.into() } else { String::new() },
             at: now_iso(),
+            level: level.as_str().into(),
+            held,
         };
-        {
-            let mut s = self.state.lock().unwrap();
-            s.notifications.insert(0, n.clone()); // newest first
-            s.notifications.truncate(50);
-            self.save_notifications(&s.notifications);
-        }
+        s.notifications.insert(0, n.clone()); // newest first
+        s.notifications.truncate(50);
+        self.save_notifications(&s.notifications);
+        drop(s);
         self.emit("notify", json!(n));
+    }
+    /// Once the user is free again, Kit glances up once for everything that waited.
+    fn release_held(&self) {
+        if Self::focus() != Focus::Free {
+            return;
+        }
+        let mut s = self.state.lock().unwrap();
+        let released = s.notifications.iter().filter(|n| n.held).count();
+        if released == 0 {
+            return;
+        }
+        for n in s.notifications.iter_mut() {
+            n.held = false;
+        }
+        self.save_notifications(&s.notifications);
+        let list = json!(s.notifications);
+        drop(s);
+        self.emit("notifications", list);
+        self.emit("released", json!(released));
     }
     pub fn clear_notifications(&self) {
         let mut s = self.state.lock().unwrap();
@@ -329,6 +374,7 @@ impl Core {
     }
 
     fn tick(self: &Arc<Self>) {
+        self.release_held();
         for r in store::take_due_reminders(&self.dir, chrono::Utc::now().timestamp_millis()) {
             self.record("reminder", json!(r));
             let body = if r.repeat != "none" { format!("Repeats {}", r.repeat) } else { "Reminder".into() };

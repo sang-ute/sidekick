@@ -221,6 +221,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25); transform: rotate(-6deg);
 }
 .tasks-badge:hover { transform: rotate(0) scale(1.1); }
+/* something new arrived quietly: a dot on the badge until the card is opened */
+.tasks-badge.fresh::after {
+  content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px;
+  border-radius: 50%; background: #e0583c; box-shadow: 0 0 0 1.5px #fffdf7;
+}
+
+/* quiet nudges instead of a pop-up: perk (held while you're busy), glance (small news) */
+.pet.perk .earL { animation: perkL 0.3s ease-in-out 4 alternate; }
+.pet.perk .earR { animation: perkR 0.3s ease-in-out 4 alternate; }
+.pet.glance .head { animation: glance 1.8s ease-in-out; }
+.pet.glance .earL { animation: perkL 0.45s ease-in-out 2 alternate; }
+@keyframes glance { 25%, 70% { transform: rotate(-9deg) translateX(-2px); } }
 
 /* custom skin: same moods, applied to the image */
 .pet.has-skin svg .body, .pet.has-skin svg .shadow { display: none; }

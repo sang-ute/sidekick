@@ -39,6 +39,11 @@ A chat-bubble mini dashboard above the mascot. It pops up when something happens
 a sync finishes, Claude pins a new task) and when you hover the mascot. It shows your open tasks, the
 next reminder and the last sync, plus a list of recent notifications you can open or dismiss.
 
+Kit earns its interruptions. Reminders you set always ring. Other news pops up at most 8 times a
+day; after that, and for small things, Kit just glances up and puts a dot on its badge. While
+Windows says you are busy (a fullscreen app, a game, presenting), everything but reminders waits:
+Kit only perks its ears, and tells you what waited once you are free.
+
 ![The notifier in light and dark mode](docs/screenshots/notifier.png)
 
 ## Settings

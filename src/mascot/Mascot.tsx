@@ -27,6 +27,8 @@ export function Mascot() {
   // ---------- state ----------
   const [mood, setMoodState] = useState<Mood>(demoMood || "idle");
   const [hop, setHop] = useState(false);
+  const [cue, setCue] = useState<"" | "perk" | "glance">(""); // a quiet nudge instead of a pop-up
+  const [unseen, setUnseen] = useState(0); // notifications that arrived without opening the card
   const [dragging, setDragging] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -48,7 +50,7 @@ export function Mascot() {
     lastActivity: Date.now(),
     replyPreview: "",
     dragging: false,
-    timers: { mood: 0, hide: 0, line: 0, hover: 0 },
+    timers: { mood: 0, hide: 0, line: 0, hover: 0, cue: 0 },
     drag: null as null | { x: number; y: number; moved: boolean },
   }).current;
   const petRef = useRef<HTMLDivElement>(null);
@@ -77,6 +79,7 @@ export function Mascot() {
       if (r.panelOpen && DEMO !== "notifier") return; // the chat window is open beside us
       r.cardOpen = true;
       setCardOpen(true);
+      setUnseen(0);
       scheduleHide();
     };
     const hideNotifier = () => {
@@ -94,17 +97,34 @@ export function Mascot() {
       if (text && show) showNotifier();
       if (text && ms) r.timers.line = window.setTimeout(() => setLineHidden(true), ms);
     };
+    /** Kit's body says "something's here" without opening the card. */
+    const nudge = (kind: "perk" | "glance") => {
+      clearTimeout(r.timers.cue);
+      setCue("");
+      requestAnimationFrame(() => setCue(kind)); // restart the animation
+      r.timers.cue = window.setTimeout(() => setCue(""), 2400);
+      if (!r.cardOpen) setUnseen((u) => u + 1);
+    };
     const addNotification = (n: SidekickNotification) => {
       if (!n || !n.id) return;
       setNotifications((list) => [n, ...list.filter((x) => x.id !== n.id)].slice(0, 50));
-      if (notifierCfg().autoShow) showNotifier();
+      // The core decides how loud (attention.rs); older cores only knew autoShow.
+      const level = n.level ?? (notifierCfg().autoShow ? "card" : "glance");
+      if (level === "posture") nudge("perk");
+      else if (level === "glance") nudge("glance");
+      else showNotifier(); // card, or bell: the reminder event rings it
+    };
+    const released = (count: number) => {
+      if (!count) return;
+      nudge("glance");
+      setLine(`While you were busy, ${count} ${count === 1 ? "update" : "updates"} waited. Hover to see.`);
     };
     const applyConfig = (c: Partial<Config> | null) => {
       r.config = c || {};
       applyTheme(c as Config);
       applyScale(c);
     };
-    return { setMood, showNotifier, hideNotifier, setLine, addNotification, applyConfig };
+    return { setMood, showNotifier, hideNotifier, setLine, addNotification, released, applyConfig };
   }, [r]);
 
   // ---------- idle life: hop now and then, nap after `sleepAfterMinutes` ----------
@@ -186,6 +206,7 @@ export function Mascot() {
       reminders: (l) => setReminders(l || []),
       notifications: (l) => setNotifications(l || []),
       notify: (n) => ctl.addNotification(n),
+      released: (count) => ctl.released(count),
       user: () => {
         r.replyPreview = "";
         ctl.setMood("thinking");
@@ -300,7 +321,7 @@ export function Mascot() {
     .join(", ");
   const nextReminder = reminders.map((x) => x.dueAt).filter((d) => new Date(d).getTime() > Date.now() - 60_000).toSorted()[0];
   const lastSync = notifications.find((n) => n.kind === "sync");
-  const petClass = ["pet", mood, hop && "hop", dragging && "dragging", skin && "has-skin"].filter(Boolean).join(" ");
+  const petClass = ["pet", mood, hop && "hop", cue, dragging && "dragging", skin && "has-skin"].filter(Boolean).join(" ");
 
   const dismiss = (id: string) => {
     setNotifications((l) => l.filter((n) => n.id !== id));
@@ -498,13 +519,13 @@ export function Mascot() {
         <img className="skin" alt="" src={skin || undefined} hidden={!skin} />
         <button
           ref={badgeRef}
-          className="tasks-badge"
+          className={unseen ? "tasks-badge fresh" : "tasks-badge"}
           type="button"
-          title="Show notifications"
-          hidden={openCount === 0}
+          title={unseen ? `Show notifications (${unseen} new)` : "Show notifications"}
+          hidden={openCount === 0 && unseen === 0}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); if (r.cardOpen) ctl.hideNotifier(); else ctl.showNotifier(); }}
-        >{openCount}</button>
+        >{openCount || ""}</button>
       </div>
     </>
   );

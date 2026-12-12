@@ -34,7 +34,12 @@ export interface SidekickNotification {
   body: string;
   link: string; // "" when there is none
   at: string; // ISO
+  /** How loud it may be, quietest first (decided by the core); missing in old files. */
+  level?: AttentionLevel;
+  /** Waiting until the user is free again (a fullscreen app, a game, presenting). */
+  held?: boolean;
 }
+export type AttentionLevel = "posture" | "glance" | "card" | "bell";
 
 export type ConnectorStatus = "connected" | "needs-auth" | "failed" | "pending";
 export interface Connector {
@@ -184,6 +189,7 @@ export interface EventMap {
   reminders: Reminder[];
   notify: SidekickNotification;
   notifications: SidekickNotification[];
+  released: number; // held notifications let through now that the user is free
   config: Config;
   status: Status;
   reset: null;
