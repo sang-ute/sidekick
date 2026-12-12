@@ -7,5 +7,5 @@
   "color": "#1a73e8",
   "connect": { "connector": "Google Calendar" },
   "readTools": ["list_calendars", "list_events", "search_events", "get_event", "suggest_time"],
-  "sync": "Note today's and tomorrow's events. Add a task only when something needs preparing."
+  "sync": "Save today's and tomorrow's events with save_schedule. Add a task only when something needs preparing."
 }

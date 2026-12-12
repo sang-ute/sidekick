@@ -27,6 +27,7 @@ uses the same data folder (`%APPDATA%\Sidekick`) and file formats.
 ## Use it
 
 - **Click the mascot** to open or close the chat. **Drag** it anywhere. It remembers its spot on each monitor, so it's back where you left it after you dock or undock a laptop. **Right-click** it for the menu.
+- **What now?** (on the bubble, or in the right-click menu) picks one open task and says why: deadlines first, then what fits before your next calendar event (the daily sync saves today's and tomorrow's events). **Start** opens it, **Done** ticks it off, **Something else** picks another. It runs locally and instantly, without asking Claude.
 - **Ctrl+Shift+Space** toggles the chat from anywhere; **Esc** closes it.
 - Try: *"remind me in 2 minutes to drink water"*, *"every weekday at 9 remind me to check job boards"*. When a reminder goes off, **snooze** it from the bubble for 10 minutes or an hour.
 - The chat **survives restarts**: after a reboot it's still there, and Claude continues the same conversation.

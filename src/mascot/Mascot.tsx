@@ -6,7 +6,7 @@ import { appInfo } from "../lib/apps";
 import { Icon, type IconName } from "../lib/icons";
 import { ago, applyTheme, until } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
-import type { Config, Reminder, SidekickNotification, Task } from "../lib/types";
+import type { Config, Pick, Reminder, SidekickNotification, Task } from "../lib/types";
 
 const MOODS = ["idle", "thinking", "fetching", "talking", "happy", "alert", "sad", "sleeping"] as const;
 type Mood = (typeof MOODS)[number];
@@ -28,6 +28,7 @@ export function Mascot() {
   const [mood, setMoodState] = useState<Mood>(demoMood || "idle");
   const [hop, setHop] = useState(false);
   const [cue, setCue] = useState<"" | "perk" | "glance">(""); // a quiet nudge instead of a pop-up
+  const [pick, setPick] = useState<Pick | "none" | null>(null); // "What now?" answer, while the card is open
   const [unseen, setUnseen] = useState(0); // notifications that arrived without opening the card
   const [dragging, setDragging] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -50,6 +51,7 @@ export function Mascot() {
     lastActivity: Date.now(),
     replyPreview: "",
     dragging: false,
+    skipped: [] as string[], // tasks passed over with "Something else"
     timers: { mood: 0, hide: 0, line: 0, hover: 0, cue: 0 },
     drag: null as null | { x: number; y: number; moved: boolean },
   }).current;
@@ -88,6 +90,8 @@ export function Mascot() {
       r.cardOpen = false;
       setCardOpen(false);
       setLine("");
+      setPick(null);
+      r.skipped = [];
     };
     /** Short message at the top of the card (greeting, reply preview, busy status). */
     const setLine = (text: string, { show = false, ms = 0 } = {}) => {
@@ -114,6 +118,21 @@ export function Mascot() {
       else if (level === "glance") nudge("glance");
       else showNotifier(); // card, or bell: the reminder event rings it
     };
+    /** "What now?": ask the core for one task; `another` passes over the one shown. */
+    const whatNow = async (another?: string) => {
+      if (another) r.skipped = [...r.skipped, another];
+      else r.skipped = [];
+      setLine("");
+      let p: Pick | null = null;
+      try {
+        p = await api.whatNow(r.skipped);
+      } catch {
+        p = null;
+      }
+      setPick(p ?? "none");
+      showNotifier();
+      if (p) setMood("happy", 1500);
+    };
     const released = (count: number) => {
       if (!count) return;
       nudge("glance");
@@ -124,7 +143,7 @@ export function Mascot() {
       applyTheme(c as Config);
       applyScale(c);
     };
-    return { setMood, showNotifier, hideNotifier, setLine, addNotification, released, applyConfig };
+    return { setMood, showNotifier, hideNotifier, setLine, addNotification, released, whatNow, applyConfig };
   }, [r]);
 
   // ---------- idle life: hop now and then, nap after `sleepAfterMinutes` ----------
@@ -155,6 +174,9 @@ export function Mascot() {
     const y = (dy / d) * 3 * k - (r.mood === "thinking" ? 3 : 0);
     if (eyesRef.current) eyesRef.current.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }), [ctl, r]);
+
+  // ---------- "What now?" from the right-click menu ----------
+  useEffect(() => onShell<null>("what-now", () => void ctl.whatNow()), [ctl]);
 
   // ---------- chat window open/closed ----------
   useEffect(() => onShell<boolean>("panel-state", (open) => {
@@ -371,6 +393,36 @@ export function Mascot() {
 
         <p className="n-line" hidden={lineHidden}>{line}</p>
 
+        {pick && (
+          <div className="n-pick" aria-label="What now?">
+            {pick === "none" ? (
+              <p className="n-pick-reason">Nothing open on your board. Enjoy the break.</p>
+            ) : (
+              <>
+                <span className="n-pick-app">{appInfo(pick.task.source).label}</span>
+                <strong className="n-pick-title">{pick.task.title}</strong>
+                <p className="n-pick-reason">{pick.reason}</p>
+                <div className="n-pick-actions">
+                  <button className="n-btn primary" type="button" onClick={() => {
+                    const link = pick.task.link;
+                    ctl.hideNotifier();
+                    if (DEMO) return;
+                    if (/^https?:\/\//.test(link)) api.openUrl(link).catch(() => {});
+                    else void shell.openHub();
+                  }}>Start</button>
+                  <button className="n-btn" type="button" onClick={() => {
+                    if (!DEMO) api.updateTask(pick.task.id, { done: true }).catch(() => {});
+                    setPick(null);
+                    ctl.setMood("happy", 1500);
+                    ctl.setLine("Nice, one down.", { ms: 4000 });
+                  }}>Done</button>
+                  <button className="n-btn" type="button" onClick={() => void ctl.whatNow(pick.task.id)}>Something else</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         <div className="n-stats">
           <button className="chip" type="button" title={perApp ? `Open the task hub: ${perApp}` : "Open the task hub"} onClick={() => { ctl.hideNotifier(); void shell.openHub(); }}>
             <Icon name="list" size={12} /><b>{openCount}</b> <span>{openCount === 1 ? "task" : "tasks"}</span>
@@ -415,6 +467,7 @@ export function Mascot() {
         <p className="n-empty" hidden={notifications.length > 0}>No notifications yet. I'll pin news here.</p>
 
         <footer className="n-foot">
+          <button className="n-btn" type="button" onClick={() => void ctl.whatNow()}>What now?</button>
           <button className="n-btn primary" type="button" onClick={() => { ctl.hideNotifier(); void shell.openPanel(); }}>Open chat</button>
           <button
             className="n-btn"

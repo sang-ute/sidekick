@@ -16,6 +16,7 @@ mod proc;
 mod registry;
 mod shell;
 pub mod store;
+mod whatnow;
 
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, RunEvent};
@@ -91,6 +92,7 @@ pub fn run() {
             commands::open_hub,
             commands::close_hub,
             commands::task_summarize,
+            commands::what_now,
             commands::pet_drag_start,
             commands::pet_drag_move,
             commands::pet_drag_end,

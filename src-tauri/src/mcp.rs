@@ -61,6 +61,30 @@ fn tools(disabled: &HashSet<String>) -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
         }),
     ];
+    if !disabled.contains("calendar") {
+        t.push(json!({
+            "name": "save_schedule",
+            "description": "Save the user's calendar events for today and tomorrow, replacing the saved list. Sidekick uses them to suggest a task that fits the free time before the next event.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": { "type": "string" },
+                                "start": { "type": "string", "description": "ISO 8601 datetime with offset" },
+                                "end": { "type": "string", "description": "ISO 8601 datetime with offset" }
+                            },
+                            "required": ["title", "start", "end"]
+                        }
+                    }
+                },
+                "required": ["events"]
+            }
+        }));
+    }
     if !disabled.contains("github") {
         t.push(json!({
             "name": "github_inbox",
@@ -141,6 +165,13 @@ async fn call(dir: &Path, disabled: &HashSet<String>, name: &str, a: &Value) -> 
             Some(id) => ok(json!({ "deleted": store::remove_task(dir, id) })),
             None => fail("id is required"),
         },
+        "save_schedule" if !disabled.contains("calendar") => {
+            let Some(events) = a.get("events").cloned() else { return fail("events is required") };
+            match serde_json::from_value::<Vec<store::Event>>(events) {
+                Ok(events) => ok(json!({ "saved": store::save_schedule(dir, events) })),
+                Err(e) => fail(&format!("events: {e}")),
+            }
+        }
         "github_inbox" if !disabled.contains("github") => match integrations::github_inbox().await {
             Ok(v) => ok(v),
             Err(e) => fail(&e),

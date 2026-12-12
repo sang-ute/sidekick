@@ -35,7 +35,7 @@ export function subscribe(handlers: Handlers): () => void {
 
 /** Desktop-shell events aimed at one window (panel open/closed, cursor offset for the eyes). */
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the payload type
-export function onShell<T>(name: "panel-state" | "pet-cursor", fn: (data: T) => void): () => void {
+export function onShell<T>(name: "panel-state" | "pet-cursor" | "what-now", fn: (data: T) => void): () => void {
   let un: (() => void) | null = null;
   let stopped = false;
   void listen<T>(name, (e) => fn(e.payload)).then((u) => (stopped ? u() : (un = u)));

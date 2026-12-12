@@ -162,3 +162,42 @@ describe("Mascot: snooze", () => {
     expect(items()).toEqual(["Sync done"]);
   });
 });
+
+describe("Mascot: What now?", () => {
+  const pr = task({ id: "pr", title: "Review PR #12", source: "github", link: "https://github.com/me/app/pull/12" });
+  const mail = task({ id: "mail", title: "Reply to Dana", source: "gmail" });
+
+  it("shows one task and why, and passes it over for something else", async () => {
+    const picks = [
+      { task: pr, reason: "Due today at 5:00 pm. About 30 min.", minutes: 30 },
+      { task: mail, reason: "Waiting 3 days. About 10 min.", minutes: 10 },
+      null,
+    ];
+    const { core, user } = await open({}, { what_now: () => picks.shift() ?? null });
+    await core.shell("what-now", null);
+    await waitFor(() => expect(within(card()).getByText("Review PR #12")).toBeTruthy());
+    expect(card().hidden).toBe(false);
+    expect(within(card()).getByText("Due today at 5:00 pm. About 30 min.")).toBeTruthy();
+
+    await user.click(within(card()).getByText("Something else"));
+    await waitFor(() => expect(within(card()).getByText("Reply to Dana")).toBeTruthy());
+    expect(core.called("what_now")[1].args).toEqual({ skip: ["pr"] });
+
+    await user.click(within(card()).getByText("Something else"));
+    await waitFor(() => expect(within(card()).getByText(/Nothing open on your board/)).toBeTruthy());
+    expect(core.called("what_now")[2].args).toEqual({ skip: ["pr", "mail"] });
+  });
+
+  it("starts the task by opening its link, or marks it done", async () => {
+    const { core, user } = await open({}, { what_now: () => ({ task: pr, reason: "Why", minutes: 30 }) });
+    await user.click(within(card()).getByText("What now?"));
+    await user.click(await within(card()).findByText("Start"));
+    expect(core.called("open_url")[0].args).toEqual({ url: "https://github.com/me/app/pull/12" });
+    expect(card().hidden).toBe(true);
+
+    await user.click(within(card()).getByText("What now?"));
+    await user.click(await within(card()).findByText("Done"));
+    expect(core.called("task_update")[0].args).toEqual({ id: "pr", done: true });
+    expect(within(card()).getByText("Nice, one down.")).toBeTruthy();
+  });
+});

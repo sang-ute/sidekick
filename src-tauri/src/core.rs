@@ -455,6 +455,12 @@ impl Core {
         self.emit("tasks", json!(list));
     }
 
+    /// "What now?": one open task for the free time before the next event, with the reason.
+    pub fn what_now(&self, skip: &[String]) -> Option<crate::whatnow::Pick> {
+        let now = chrono::Local::now().fixed_offset();
+        crate::whatnow::pick(&store::load_tasks(&self.dir), &store::load_schedule(&self.dir), now, skip)
+    }
+
     // ---------- tasks & reminders from the UI ----------
     pub fn tasks(&self) -> Vec<Task> {
         store::load_tasks(&self.dir)

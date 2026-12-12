@@ -30,14 +30,14 @@ fn initialize_negotiates_the_protocol_version() {
 
 #[test]
 fn tools_follow_the_switched_off_integrations() {
-    let mut m = Mcp::start("github,youtube");
+    let mut m = Mcp::start("github,youtube,calendar");
     m.initialize();
     assert_eq!(tool_names(&mut m), CORE_TOOLS);
 
     let mut all = Mcp::start("");
     all.initialize();
     let names = tool_names(&mut all);
-    for extra in ["github_inbox", "youtube_latest", "youtube_follow"] {
+    for extra in ["save_schedule", "github_inbox", "youtube_latest", "youtube_follow"] {
         assert!(names.iter().any(|n| n == extra), "{extra} is on");
     }
     let r = all.request("tools/list", json!({}));
@@ -150,4 +150,25 @@ fn the_app_and_the_server_share_the_same_files() {
     assert!(titles.contains(&"Added by Claude".to_string()));
     let raw: Value = serde_json::from_str(&std::fs::read_to_string(path.join("tasks.json")).unwrap()).unwrap();
     assert!(raw[0].get("createdAt").is_some(), "files keep the camelCase 0.x shape");
+}
+
+#[test]
+fn sync_saves_the_schedule_that_what_now_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_path_buf();
+    let mut m = Mcp::start_in(dir, "github,youtube");
+    m.initialize();
+    let events = json!({ "events": [
+        { "title": "Standup", "start": "2026-12-14T09:00:00+07:00", "end": "2026-12-14T09:15:00+07:00" },
+        { "title": "", "start": "2026-12-14T10:00:00+07:00", "end": "2026-12-14T11:00:00+07:00" },
+        { "title": "Someday", "start": "soon", "end": "" }
+    ] });
+    assert_eq!(m.ok("save_schedule", events)["saved"], 1, "untitled and undated events are dropped");
+    let saved = sidekick_lib::store::load_schedule(&path);
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].title, "Standup");
+    // A new sync replaces the list.
+    assert_eq!(m.ok("save_schedule", json!({ "events": [] }))["saved"], 0);
+    assert!(sidekick_lib::store::load_schedule(&path).is_empty());
+    assert!(m.err("save_schedule", json!({})).contains("events is required"));
 }
