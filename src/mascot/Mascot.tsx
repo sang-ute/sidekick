@@ -6,7 +6,7 @@ import { appInfo } from "../lib/apps";
 import { Icon, type IconName } from "../lib/icons";
 import { ago, applyTheme, until } from "../lib/dom";
 import { onShell, subscribe } from "../lib/events";
-import type { Config, Pick, Reminder, SidekickNotification, Task } from "../lib/types";
+import type { Config, Pick, Reminder, Session, SidekickNotification, Task } from "../lib/types";
 
 const MOODS = ["idle", "thinking", "fetching", "talking", "happy", "alert", "sad", "sleeping"] as const;
 type Mood = (typeof MOODS)[number];
@@ -29,7 +29,8 @@ export function Mascot() {
   const [hop, setHop] = useState(false);
   const [cue, setCue] = useState<"" | "perk" | "glance">(""); // a quiet nudge instead of a pop-up
   const [pick, setPick] = useState<Pick | "none" | null>(null); // "What now?" answer, while the card is open
-  const [unseen, setUnseen] = useState(0); // notifications that arrived without opening the card
+  const [unseen, setUnseen] = useState(0);
+  const [session, setSessionState] = useState<Session | null>(null); // Sit With Me // notifications that arrived without opening the card
   const [dragging, setDragging] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -51,6 +52,7 @@ export function Mascot() {
     lastActivity: Date.now(),
     replyPreview: "",
     dragging: false,
+    session: null as Session | null,
     skipped: [] as string[], // tasks passed over with "Something else"
     timers: { mood: 0, hide: 0, line: 0, hover: 0, cue: 0 },
     drag: null as null | { x: number; y: number; moved: boolean },
@@ -133,6 +135,31 @@ export function Mascot() {
       showNotifier();
       if (p) setMood("happy", 1500);
     };
+    const setSession = (x: Session | null) => {
+      r.session = x;
+      setSessionState(x);
+      if (x?.due) {
+        setMood("idle");
+        showNotifier(); // the debrief: the user asked for this moment
+      }
+    };
+    /** Sit With Me on the picked task: open it, then Kit works beside you. */
+    const sitWith = async (p: Pick) => {
+      try {
+        setSession(await api.sessionStart(p.task.id, p.minutes));
+      } catch {
+        return;
+      }
+      setPick(null);
+      setLine("I'll sit with you. Notifications wait until we're done.", { ms: 5000 });
+      if (/^https?:\/\//.test(p.task.link)) api.openUrl(p.task.link).catch(() => {});
+    };
+    const endSession = (done: boolean) => {
+      setSession(null);
+      if (done) setMood("happy", 1500);
+      setLine(done ? "Nice work, that's one down." : "Okay, stopping here.", { ms: 4000 });
+      if (!DEMO) api.sessionEnd(done).catch(() => {});
+    };
     const released = (count: number) => {
       if (!count) return;
       nudge("glance");
@@ -143,14 +170,15 @@ export function Mascot() {
       applyTheme(c as Config);
       applyScale(c);
     };
-    return { setMood, showNotifier, hideNotifier, setLine, addNotification, released, whatNow, applyConfig };
+    return { setMood, showNotifier, hideNotifier, setLine, addNotification, released, whatNow, setSession, sitWith, endSession, applyConfig };
   }, [r]);
 
   // ---------- idle life: hop now and then, nap after `sleepAfterMinutes` ----------
   useEffect(() => {
     const id = window.setInterval(() => {
       const sleepMin = (r.config?.sleepAfterMinutes ?? DEFAULTS.sleepAfterMinutes) || 0;
-      if (r.mood === "idle" && sleepMin > 0 && Date.now() - r.lastActivity > sleepMin * 60_000) {
+      const sitting = r.session && !r.session.due; // Kit stays awake while it works beside you
+      if (r.mood === "idle" && !sitting && sleepMin > 0 && Date.now() - r.lastActivity > sleepMin * 60_000) {
         ctl.setMood("sleeping");
         return;
       }
@@ -217,6 +245,7 @@ export function Mascot() {
         setTasks(h.tasks || []);
         setReminders(h.reminders || []);
         setNotifications(h.notifications || []);
+        ctl.setSession(h.session ?? null);
         if (h.skin) api.skin().then(setSkin).catch(() => {});
         if (h.status?.state === "missing") {
           ctl.setMood("sad");
@@ -229,6 +258,7 @@ export function Mascot() {
       notifications: (l) => setNotifications(l || []),
       notify: (n) => ctl.addNotification(n),
       released: (count) => ctl.released(count),
+      session: (x) => ctl.setSession(x),
       user: () => {
         r.replyPreview = "";
         ctl.setMood("thinking");
@@ -343,7 +373,7 @@ export function Mascot() {
     .join(", ");
   const nextReminder = reminders.map((x) => x.dueAt).filter((d) => new Date(d).getTime() > Date.now() - 60_000).toSorted()[0];
   const lastSync = notifications.find((n) => n.kind === "sync");
-  const petClass = ["pet", mood, hop && "hop", cue, dragging && "dragging", skin && "has-skin"].filter(Boolean).join(" ");
+  const petClass = ["pet", mood, hop && "hop", cue, session && !session.due && "sitting", dragging && "dragging", skin && "has-skin"].filter(Boolean).join(" ");
 
   const dismiss = (id: string) => {
     setNotifications((l) => l.filter((n) => n.id !== id));
@@ -393,6 +423,25 @@ export function Mascot() {
 
         <p className="n-line" hidden={lineHidden}>{line}</p>
 
+        {session && !pick && (
+          <div className="n-pick" aria-label="Sit with me">
+            <span className="n-pick-app">{session.due ? "Time's up. How did it go?" : "Sitting with you"}</span>
+            <strong className="n-pick-title">{session.title}</strong>
+            {!session.due && (
+              <p className="n-pick-reason">
+                {Math.max(1, Math.ceil((session.endsAt - Date.now()) / 60_000))} min left. Notifications wait until we're done.
+              </p>
+            )}
+            <div className="n-pick-actions">
+              <button className="n-btn primary" type="button" onClick={() => ctl.endSession(true)}>Done</button>
+              {session.due && (
+                <button className="n-btn" type="button" onClick={() => { if (!DEMO) api.sessionExtend(10).then(ctl.setSession).catch(() => {}); }}>10 more min</button>
+              )}
+              <button className="n-btn" type="button" onClick={() => ctl.endSession(false)}>{session.due ? "Stop for now" : "Stop"}</button>
+            </div>
+          </div>
+        )}
+
         {pick && (
           <div className="n-pick" aria-label="What now?">
             {pick === "none" ? (
@@ -416,6 +465,7 @@ export function Mascot() {
                     ctl.setMood("happy", 1500);
                     ctl.setLine("Nice, one down.", { ms: 4000 });
                   }}>Done</button>
+                  <button className="n-btn" type="button" onClick={() => void ctl.sitWith(pick)}>Sit with me</button>
                   <button className="n-btn" type="button" onClick={() => void ctl.whatNow(pick.task.id)}>Something else</button>
                 </div>
               </>

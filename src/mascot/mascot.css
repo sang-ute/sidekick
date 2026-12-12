@@ -232,6 +232,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pet.perk .earR { animation: perkR 0.3s ease-in-out 4 alternate; }
 .pet.glance .head { animation: glance 1.8s ease-in-out; }
 .pet.glance .earL { animation: perkL 0.45s ease-in-out 2 alternate; }
+/* Sit With Me: slow, calm breathing, head bowed toward the work */
+.pet.sitting .body { animation: breathe 5.5s ease-in-out infinite; }
+.pet.sitting .head { transform: rotate(-5deg) translateY(1px); }
 @keyframes glance { 25%, 70% { transform: rotate(-9deg) translateX(-2px); } }
 
 /* custom skin: same moods, applied to the image */

@@ -201,3 +201,41 @@ describe("Mascot: What now?", () => {
     expect(within(card()).getByText("Nice, one down.")).toBeTruthy();
   });
 });
+
+describe("Mascot: Sit With Me", () => {
+  const mail = task({ id: "mail", title: "Reply to Dana", source: "gmail", link: "https://mail.google.com/x" });
+  const running = { taskId: "mail", title: "Reply to Dana", link: "", startedAt: Date.now(), endsAt: Date.now() + 10 * 60_000, due: false };
+
+  it("starts a session from the pick, sits, and ends it as done", async () => {
+    const { core, user } = await open({}, {
+      what_now: () => ({ task: mail, reason: "Why", minutes: 10 }),
+      session_start: () => running,
+    });
+    await user.click(within(card()).getByText("What now?"));
+    await user.click(await within(card()).findByText("Sit with me"));
+    expect(core.called("session_start")[0].args).toEqual({ taskId: "mail", minutes: 10 });
+    expect(core.called("open_url")[0].args).toEqual({ url: "https://mail.google.com/x" });
+    await waitFor(() => expect(pet().className).toContain("sitting"));
+    expect(within(card()).getByText("Sitting with you")).toBeTruthy();
+    expect(within(card()).getByText(/10 min left/)).toBeTruthy();
+
+    await user.click(within(card()).getByText("Done"));
+    expect(core.called("session_end")[0].args).toEqual({ done: true });
+    expect(pet().className).not.toContain("sitting");
+    expect(within(card()).getByText("Nice work, that's one down.")).toBeTruthy();
+  });
+
+  it("asks how it went when the time is up, and can add 10 minutes", async () => {
+    const { core, user } = await open({ session: running }, { session_extend: () => ({ ...running, due: false }) });
+    await waitFor(() => expect(pet().className).toContain("sitting"));
+    await core.send("session", { ...running, due: true });
+    expect(card().hidden).toBe(false);
+    expect(within(card()).getByText("Time's up. How did it go?")).toBeTruthy();
+    expect(pet().className).not.toContain("sitting");
+    await user.click(within(card()).getByText("10 more min"));
+    expect(core.called("session_extend")[0].args).toEqual({ minutes: 10 });
+    await waitFor(() => expect(within(card()).getByText("Sitting with you")).toBeTruthy());
+    await user.click(within(card()).getByText("Stop"));
+    expect(core.called("session_end")[0].args).toEqual({ done: false });
+  });
+});

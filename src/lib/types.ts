@@ -24,6 +24,16 @@ export interface Pick {
   minutes: number;
 }
 
+/** Sit With Me: Kit works beside you on one task; notifications wait until it ends. */
+export interface Session {
+  taskId: string;
+  title: string;
+  link: string;
+  startedAt: number; // ms since the epoch
+  endsAt: number;
+  due: boolean; // the time is up and Kit asks how it went
+}
+
 export type Repeat = "none" | "daily" | "weekly";
 export interface Reminder {
   id: string;
@@ -180,6 +190,7 @@ export interface Hello {
   reminders: Reminder[];
   notifications: SidekickNotification[]; // newest first
   skin: boolean;
+  session?: Session | null;
 }
 
 /** Everything the server pushes over /api/events (data is JSON). */
@@ -196,6 +207,7 @@ export interface EventMap {
   reminders: Reminder[];
   notify: SidekickNotification;
   notifications: SidekickNotification[];
+  session: Session | null;
   released: number; // held notifications let through now that the user is free
   config: Config;
   status: Status;
