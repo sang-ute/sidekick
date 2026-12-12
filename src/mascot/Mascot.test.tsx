@@ -103,6 +103,36 @@ describe("Mascot", () => {
     expect(card().hidden).toBe(false);
   });
 
+  it("only nudges for quiet levels, and marks the badge until the card opens", async () => {
+    const { core, user } = await open();
+    expect(document.querySelector<HTMLButtonElement>(".tasks-badge")?.hidden).toBe(true); // no tasks, nothing new
+    await core.send("notify", notification({ id: "g", kind: "info", title: "FYI", level: "glance" }));
+    expect(card().hidden).toBe(true);
+    await waitFor(() => expect(pet().className).toContain("glance"));
+    await core.send("notify", notification({ id: "p", kind: "task", title: "Held", level: "posture", held: true }));
+    expect(card().hidden).toBe(true);
+    await waitFor(() => expect(pet().className).toContain("perk"));
+    const fresh = screen.getByTitle("Show notifications (2 new)");
+    expect(fresh.className).toContain("fresh");
+    await user.click(fresh);
+    expect(card().hidden).toBe(false);
+    expect(screen.queryByTitle(/new\)/)).toBeNull();
+  });
+
+  it("pops the card up for card-level news, even with auto-show off (the core already decided)", async () => {
+    const { core } = await open({ config: config({ notifier: { autoShow: false, hideAfterSeconds: 12 } }) });
+    await core.send("notify", notification({ id: "c", kind: "task", title: "New task", level: "card" }));
+    expect(card().hidden).toBe(false);
+  });
+
+  it("says what waited once the user is free again", async () => {
+    const { core } = await open();
+    await core.send("released", 3);
+    expect(card().hidden).toBe(true);
+    expect(within(card()).getByText("While you were busy, 3 updates waited. Hover to see.")).toBeTruthy();
+    await waitFor(() => expect(pet().className).toContain("glance"));
+  });
+
   it("tells the shell which parts catch the mouse (the rest clicks through)", async () => {
     const { core } = await open();
     await waitFor(() => expect(core.called("pet_hit_rects").length).toBeGreaterThan(0));

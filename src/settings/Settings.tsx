@@ -991,7 +991,7 @@ export function Settings() {
                 <h2>Notifier</h2>
                 <div className="card">
                   <div className="row">
-                    <label className="label" htmlFor="notifierAuto">Pop up on new alerts<small>Reminders, sync results and new tasks show in a bubble next to the mascot.</small></label>
+                    <label className="label" htmlFor="notifierAuto">Pop up on new alerts<small>Sync results and new tasks show in a bubble next to the mascot, up to 8 times a day. Reminders always do. While you are in a fullscreen app or presenting, Kit holds them until you are free.</small></label>
                     <Switch id="notifierAuto" checked={c!.notifier.autoShow} onChange={(v) => save({ notifier: { ...c!.notifier, autoShow: v } })} />
                   </div>
                   <div className="row">

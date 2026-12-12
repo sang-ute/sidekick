@@ -1,6 +1,7 @@
 //! Sidekick: a desktop mascot that runs on your own Claude Code.
 
 // Public so the integration tests in `tests/` can use them; only main.rs links this crate.
+mod attention;
 pub mod claude;
 mod commands;
 pub mod config;
